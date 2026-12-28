@@ -333,7 +333,7 @@ export function applyAction(prev: GameState, a: Action): GameState {
       p.scrap -= g.cost
       discard(p, a.card)
       p.sections.find(x => x.id === a.section)!.generators.push(a.card)
-      log(s, me, `set up ${g.name} (+${g.energy} energy each round)`)
+      log(s, me, `connected ${g.name} (+${g.energy} energy each round)`)
       break
     }
     case 'expand':

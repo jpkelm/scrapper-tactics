@@ -28,7 +28,7 @@ Stock parts and tokens are unlimited. If you run out, use any substitute.
 * **Round:** Players take turns until everyone passes in a row. That completes one round.
 * **Turn:** One player's opportunity to take a single standard action or pass.
 * **Scrap:** Pays for building. You keep unspent scrap from round to round.
-* **Energy:** Pays for moving, digging, and attacking. Unspent energy is lost at the end of the round.
+* **Energy:** Pays for deploying, moving, digging, and attacking. Unspent energy is lost at the end of the round.
 * **Unit:** A worker or a scrapper.
 * **Garage section:** Your main garage or one of your expansions. Each is a separate target.
 * **Touching:** Sharing the edge of a square. Squares that meet only at a corner are not touching.
@@ -78,18 +78,25 @@ Passing does not take you out of the round. If another player takes a standard a
 
 | Action | Cost | Summary |
 |---|---|---|
-| Move | 1 energy or more, by distance | Move a worker or scrapper |
+| Deploy | 1 energy | Send a worker or scrapper out of your garage |
+| Move | 1 energy or more, by distance | Move a worker or scrapper in the junkyard |
 | Dig | 1 energy | Take a card from a scrap heap |
 | Build a Scrapper | Torso + legs, in scrap | Place a new scrapper in a bay |
-| Set Up a Generator | Card's scrap cost | Produce more energy each round |
+| Connect a Generator | Card's scrap cost | Produce more energy each round |
 | Expand | 3 scrap | Add an expansion to your garage |
 | Attach a Weapon | Card's scrap cost | Arm a scrapper or garage section |
 | Attack | Weapon's energy cost, or 1 energy for a physical hit | Damage an enemy target |
 | Play an Event | Card's scrap and energy cost | Resolve an event card |
 
+### Deploy
+
+Pay 1 energy and choose one of your units that is in your garage. Place it on any clear space in the junkyard touching one of your garage sections.
+
+Deploying is a whole action, so the unit cannot move as part of it. You can move it, or have it dig or attack, from your next turn.
+
 ### Move
 
-Choose one of your units and move it as far as you like, as long as you can pay for the distance. Each energy you pay covers:
+Choose one of your units in the junkyard and move it as far as you like, as long as you can pay for the distance. Each energy you pay covers:
 
 * **Worker:** up to 3 squares.
 * **Scrapper:** up to the number of squares shown on its legs, which is 2 for most legs and 3 for fast ones.
@@ -97,8 +104,6 @@ Choose one of your units and move it as far as you like, as long as you can pay 
 For example, moving a worker 7 squares costs 3 energy. The whole distance is one action, no matter how much energy you spend.
 
 Units move up, down, left, or right, never diagonally. They cannot move through or stop on scrap heaps or other units. A scrapper needs all 4 of its squares to be clear at every step.
-
-**Leaving the garage:** Place the unit on any clear space in the junkyard touching one of your garage sections. It may then keep moving as part of the same action. Leaving the garage costs 1 energy, which also covers the first stretch of movement.
 
 You may move the same unit more than once per round. Each move is a separate action, and squares left over from an earlier move do not carry over.
 
@@ -127,11 +132,11 @@ The new heaps have not been dug in yet, so every worker may dig in each of them 
 
 ### Build a Scrapper
 
-Choose one torso and one legs, each either from your hand or from the stock parts. Pay their combined scrap cost and place them in one of your empty scrapper bays. Take the scrapper card with the same number as the bay. The scrapper stays in its bay until you move it into the junkyard.
+Choose one torso and one legs, each either from your hand or from the stock parts. Pay their combined scrap cost and place them in one of your empty scrapper bays. Take the scrapper card with the same number as the bay. The scrapper stays in its bay until you deploy it.
 
 A scrapper's durability is its torso's durability plus its legs' durability. Its bay stays occupied until the scrapper is destroyed, even while the scrapper is in the junkyard.
 
-### Set Up a Generator
+### Connect a Generator
 
 Pay the scrap cost of a generator from your hand or a stock generator, and place it in an empty generator slot in any of your garage sections. It begins producing energy at the start of the next round.
 
@@ -195,7 +200,7 @@ Damage stays on a target from round to round, so keep track of it. A target is d
 
 | Target | Durability | When destroyed |
 |---|---|---|
-| Worker | 1 | Returns to its owner's garage and can be moved out again. |
+| Worker | 1 | Returns to its owner's garage and can be deployed again. |
 | Scrapper | Torso + legs | Its torso, legs, and weapon are lost, and its bay becomes empty. |
 | Expansion | 8 | Its generators, weapon, and any scrapper still in its bay are lost. A scrapper already in the junkyard survives. It cannot be rebuilt. |
 | Main garage | 30 | Its generators, weapons, and any scrappers still in its bays are lost. Scrappers already in the junkyard survive. It cannot be rebuilt. |
@@ -208,7 +213,7 @@ Every junkyard card has a recycle value and can be recycled.
 
 | Card | What it shows | Use |
 |---|---|---|
-| Generator | Scrap cost, energy per round | Set Up a Generator |
+| Generator | Scrap cost, energy per round | Connect a Generator |
 | Torso | Scrap cost, durability | Build a Scrapper |
 | Legs | Scrap cost, durability, movement | Build a Scrapper |
 | Weapon | Scrap cost, energy cost, dice, pattern, range | Attach a Weapon |

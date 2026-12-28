@@ -12,11 +12,16 @@ const run = (s: GameState, ...as: Action[]) => as.reduce(applyAction, s)
 const pass: Action = { type: 'pass' }
 
 describe('standard actions', () => {
-  it('moves, digs, chooses, then hands over the turn', () => {
+  it('deploys, moves, digs, chooses, then hands over the turn', () => {
     const s = blank()
     const top = s.heaps[2].cards.slice(0, 4)
-    let g = run(s, { type: 'move', unit: { kind: 'worker', id: 0 }, to: { x: 2, y: 9 } }, pass)
-    expect(g.players[0].energy).toBe(19)
+    const unit = { kind: 'worker', id: 0 } as const, to = { x: 2, y: 9 }
+    // Deploying and moving on are two separate actions.
+    expect(() => run(s, { type: 'move', unit, to })).toThrow('Illegal action')
+    let g = run(s, { type: 'move', unit, to: { x: 3, y: 11 } })
+    expect(g).toMatchObject({ current: 1, players: [{ energy: 19 }, {}] })
+    g = run(g, pass, { type: 'move', unit, to }, pass)
+    expect(g.players[0].energy).toBe(18)
     g = run(g, { type: 'dig', worker: 0, heap: 2 })
     expect(g).toMatchObject({ phase: 'dig', current: 0, pending: { cards: top.slice(0, 3) } })
     expect(legalActions(g).every(a => a.type === 'choose')).toBe(true)

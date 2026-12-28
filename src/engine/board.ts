@@ -95,13 +95,17 @@ function steps(s: GameState, player: number, u: UnitRef, max?: number): Int16Arr
   return flood(occupied(s, { except: pos }), pos ? [pos] : deploySquares(s, player, size), size, max)
 }
 
-/** Everywhere a unit can go in one move with the energy its player has, and what each would cost. */
+/** Everywhere a unit can go in one move with the energy its player has, and what each would cost. One in the garage can only be deployed next to it. */
 export function moves(s: GameState, player: number, u: UnitRef): { to: Pos; cost: number }[] {
   const each = stride(s, player, u), pays = Math.floor(s.players[player].energy / MOVE_COST)
   if (!pays) return []
-  const deployed = unitPos(s, player, u) !== null, out: { to: Pos; cost: number }[] = []
+  if (!unitPos(s, player, u)) {
+    const grid = occupied(s), size = unitSize(u)
+    return deploySquares(s, player, size).filter(p => fits(grid, p.x, p.y, size)).map(to => ({ to, cost: MOVE_COST }))
+  }
+  const out: { to: Pos; cost: number }[] = []
   steps(s, player, u, each * pays).forEach((d, i) => {
-    if (d > 0 || (d === 0 && !deployed)) out.push({ to: { x: i % BOARD, y: Math.floor(i / BOARD) }, cost: Math.max(1, Math.ceil(d / each)) * MOVE_COST })
+    if (d > 0) out.push({ to: { x: i % BOARD, y: Math.floor(i / BOARD) }, cost: Math.ceil(d / each) * MOVE_COST })
   })
   return out
 }

@@ -30,13 +30,24 @@ describe('setup', () => {
 })
 
 describe('movement', () => {
-  it('starts from any square touching the garage, then moves up to 3', () => {
-    const d = near(blank(), 0, { kind: 'worker', id: 0 })
-    expect(d).toContainEqual({ x: 3, y: 11 })
-    expect(d).toContainEqual({ x: 3, y: 8 })
-    expect(d).not.toContainEqual({ x: 3, y: 7 })
-    expect(d).toContainEqual({ x: 0, y: 11 })
-    expect(d).not.toContainEqual({ x: 1, y: 9 })
+  it('deploys only onto clear squares touching a garage section, for 1 energy', () => {
+    const s = blank(), unit = { kind: 'worker', id: 0 } as const
+    s.players[0].energy = 9
+    const columns = () => moves(s, 0, unit).map(m => { expect(m).toMatchObject({ to: { y: 11 }, cost: 1 }); return m.to.x }).sort((a, b) => a - b)
+    expect(columns()).toEqual([3, 4, 5, 6, 7, 8])
+    // Extra movement does not help a unit out of the garage.
+    s.players[0].extraMove = 2
+    s.players[0].workers[1].pos = { x: 4, y: 11 }
+    expect(columns()).toEqual([3, 5, 6, 7, 8])
+    s.players[0].sections.push({ id: 'left', damage: 0, generators: [], weapons: [] })
+    expect(columns()).toEqual([0, 1, 2, 3, 5, 6, 7, 8])
+    expect(movePath(s, 0, unit, { x: 0, y: 11 })).toEqual([{ x: 0, y: 11 }])
+    s.players[0].scrappers = [scrapper(1, null)]
+    const big = moves(s, 0, { kind: 'scrapper', bay: 1 })
+    expect(big.every(m => m.to.y === 10 && m.cost === 1)).toBe(true)
+    expect(big.map(m => m.to.x).sort((a, b) => a - b)).toEqual([0, 1, 2, 5, 6, 7, 8])
+    s.players[0].energy = 0
+    expect(moves(s, 0, unit)).toEqual([])
   })
   it('moves scrappers up to their legs allow, never through anything', () => {
     const s = blank()

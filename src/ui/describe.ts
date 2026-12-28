@@ -63,3 +63,14 @@ export function weaponLine(id: string): string {
 export const name = (id: string) => esc(getCard(id).name)
 /** For title attributes, where markup cannot be used. */
 export const plain = (html: string) => html.replace(/<[^>]*>/g, '')
+
+/** How much durability is left, as a bar. */
+export const bar = (left: number, full: number) =>
+  `<span class="bar" title="${left} of ${full} durability left"><i style="width:${(100 * left) / full}%"></i><b>${left}/${full}</b></span>`
+
+/** A card, as a button or another kind of element. */
+export function cardTile(id: string, attrs: string, extra = '', tag = 'button'): string {
+  const c = getCard(id)
+  return `<${tag} class="card ${c.type}${extra}" ${attrs}><span class="top"><small>${c.type}</small><span>${cost(c)}</span></span>
+    <strong>${esc(c.name)}</strong><span class="stats">${c.type === 'weapon' ? `${damageDice(c)}, ${c.energyCost}${ENERGY} to fire</span>${patternPicture(c)}` : `${stats(c)}</span>`}<span class="text" title="${esc(c.text)}">${esc(c.text)}</span><small class="rec">Recycle ${c.recycle}${SCRAP}</small></${tag}>`
+}

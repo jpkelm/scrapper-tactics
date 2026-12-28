@@ -40,6 +40,9 @@ let striking = false
 /** A scrapper you clicked to look at without selecting it, such as an enemy. */
 let inspect: { player: number; bay: number } | null = null
 let fast = false
+/** The round you have ended your turn for: you pass by yourself until it is over. */
+let endedRound = 0
+const ended = () => endedRound === s.round && s.phase !== 'over'
 let resultSeen = false
 let timer = 0
 let legal: Action[] = []
@@ -129,7 +132,11 @@ async function act(a: Action) {
 
 function schedule() {
   clearTimeout(timer)
-  if (s.phase === 'over' || s.current !== CPU) return
+  if (s.phase === 'over') return
+  if (s.current === YOU) {
+    if (ended() && s.phase === 'action') timer = window.setTimeout(() => act({ type: 'pass' }), Math.max(fast ? 100 : 450, pauseUntil - performance.now()))
+    return
+  }
   const wait = fast ? 120 : s.phase === 'dig' ? 350 : 900
   timer = window.setTimeout(() => act(chooseAction(s)), Math.max(wait, pauseUntil - performance.now()))
 }
@@ -138,6 +145,7 @@ function start_(seed: number) {
   s = newGame(seed)
   setTeams(seed)
   sel = null
+  endedRound = 0
   inspect = null
   dialog = null
   resultSeen = false
@@ -326,6 +334,7 @@ const DEPLOY_HINT = `Choose a highlighted square touching your garage. Deploying
 function hint(): string {
   const p = s.players[YOU]
   if (s.phase === 'over') return s.winner === YOU ? 'You won.' : 'The computer won.'
+  if (ended()) return 'You have ended your turn, so you will pass until the round is over.'
   if (s.current !== YOU) return 'The computer is thinking…'
   if (!sel) return 'Your turn: take one action, or pass. Select a unit, garage weapon or card, or point at an empty place in your garage to build there.'
   if (sel.kind === 'mount') {
@@ -373,7 +382,8 @@ function controls(): string {
   return `<p class="hint">${hint()}</p><div class="buttons context">${context}</div>
     <div class="buttons main-actions">
       ${sel ? b('cancel', 'Cancel', true) : ''}
-      ${b('pass', 'Pass', mine, 'pass')}
+      ${ended() ? `<button data-do="end" class="end on" title="Stop passing and play on">Keep playing</button>` : `<button data-do="end" class="end" title="Pass every time until this round is over" ${mine ? '' : 'disabled'}>End my turn</button>`}
+      ${b('pass', 'Pass', mine && !ended(), 'pass')}
     </div>`
 }
 
@@ -557,6 +567,14 @@ function command(id: string) {
       return celebrate(before)
     }
     case 'pass': return act({ type: 'pass' })
+    case 'end':
+      if (!ended()) {
+        endedRound = s.round
+        return act({ type: 'pass' })
+      }
+      endedRound = 0
+      if (s.current === YOU) clearTimeout(timer)
+      break
     case 'melee': if (sel?.kind === 'unit') sel = { ...sel, melee: !sel.melee }; break
     case 'confirm-build': return act({ type: 'build', ...build })
   }

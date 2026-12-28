@@ -247,6 +247,7 @@ const SCENES: { title: string; play: () => Promise<void> }[] = [
       await say(`When both of you pass in a row, the round ends. Unspent energy ${ENERGY} is lost, but scrap ${SCRAP} is kept.`)
       label(CPU, 'Pass')
       await wait(900)
+      await say('If you have nothing left to do, <b>End my turn</b> passes for you until the round is over.')
       label(YOU, 'Pass')
       await wait(900)
       stage.querySelector('.tag')?.remove()

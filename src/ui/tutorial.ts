@@ -7,6 +7,7 @@ import { ENERGY, SCRAP, bar, cardTile, damageDice, name } from './describe'
 import { banner, calm, gain, pulse, showAttack, showDig } from './effects'
 import { heapArt } from './heap'
 import { mechArt, workerArt } from './robots'
+import { team } from './teams'
 
 const YOU = 0, CPU = 1
 /** Rows of junkyard between the garages, and how many rows tall a garage is drawn. */
@@ -75,10 +76,10 @@ function put(cls: string, [x, y]: XY, w: number, h: number, html = ''): HTMLElem
   stage.append(e)
   return e
 }
-const worker = (player: number, at: XY) => put(`unit worker p${player}`, at, 1, 1, workerArt)
-const mechBody = (armed: boolean, bay: number, left = durability()) =>
-  `${mechArt(armed)}${armed ? `<span class="damage">${damageDice(cardOf(WEAPON, 'weapon'))}</span>` : ''}<em>${bay}</em>${bar(left, durability())}`
-const mech = (player: number, at: XY, armed: boolean, bay = 1) => put(`unit scrapper p${player}`, at, 2, 2, mechBody(armed, bay))
+const worker = (player: number, at: XY) => put(`unit worker p${player}`, at, 1, 1, workerArt(team(player)))
+const mechBody = (player: number, armed: boolean, bay: number, left = durability()) =>
+  `${mechArt(team(player), armed)}${armed ? `<span class="damage">${damageDice(cardOf(WEAPON, 'weapon'))}</span>` : ''}<em>${bay}</em>${bar(left, durability())}`
+const mech = (player: number, at: XY, armed: boolean, bay = 1) => put(`unit scrapper p${player}`, at, 2, 2, mechBody(player, armed, bay))
 const heapBody = (index: number, cards: number) => `${heapArt(index, cards)}<span><b>${cards}</b> <small>cards</small></span>`
 const heap = (index: number, at: XY, cards = 18) => put('heap', at, 2, 2, heapBody(index, cards))
 
@@ -96,7 +97,7 @@ function drawGarage(g: Garage) {
     + row(g.id === 'main' ? 2 : 1, i => {
       const bay = g.bays[i] ?? 'empty', n = first + i
       return bay === 'empty' ? `<span class="chip none door"><b>bay ${n}</b></span>` : bay === 'out' ? `<span class="chip out open">${n} is out</span>`
-        : `<span class="chip parked open">${mechArt(bay === 'armed')}${n}</span>`
+        : `<span class="chip parked open">${mechArt(team(g.player), bay === 'armed')}${n}</span>`
     })
 }
 function garage(player: number, id: SectionId = 'main', gens = [STOCK]): Garage {
@@ -155,7 +156,7 @@ function show(html: string) {
 }
 const held = (id: string, label: string) => show(`<div class="held open">${cardTile(id, '', '', 'div')}<div class="card-actions"><button class="main">${label}</button></div></div>`)
 /** Workers waiting in the garage, as in the game's player box. */
-const crew = (n: number) => show(`<div class="crew p0">${Array.from({ length: n }, (_, i) => `<div class="idle${i ? '' : ' open'}">${workerArt}<button>Deploy</button></div>`).join('')}</div>`)
+const crew = (n: number) => show(`<div class="crew p0">${Array.from({ length: n }, (_, i) => `<div class="idle${i ? '' : ' open'}">${workerArt(team(YOU))}<button>Deploy</button></div>`).join('')}</div>`)
 const press = async () => { await click(prop.querySelector('button')!); rest() }
 
 const counter = (kind: 'scrap' | 'energy') => dialog.querySelector<HTMLElement>(`.hud .${kind}-count`)!
@@ -209,7 +210,7 @@ const SCENES: { title: string; play: () => Promise<void> }[] = [
     async play() {
       const [mine, enemy] = both(YOU), side = garage(CPU, 'left', []), fighter = mech(YOU, [2, 3], true)
       have(3, 2)
-      await say('You run the <b class="you">blue</b> garage. The computer runs the <b class="cpu">red</b> one.')
+      await say(`You run the <b class="you">${team(YOU)}</b> garage. The computer runs the <b class="cpu">${team(CPU)}</b> one. Colors are picked at random each game.`)
       pulse(mine.el, 'var(--you)')
       await wait(900)
       for (const g of [enemy, side]) pulse(g.el, 'var(--cpu)')
@@ -427,7 +428,7 @@ const SCENES: { title: string; play: () => Promise<void> }[] = [
       const lunge = stage.clientWidth / BOARD * 0.5
       if (!calm()) foe.animate([{ transform: 'none' }, { transform: `translateX(${-lunge}px)` }, { transform: 'none' }], 380)
       await wait(200)
-      fighter.innerHTML = mechBody(true, 1, durability() - MELEE_DAMAGE)
+      fighter.innerHTML = mechBody(YOU, true, 1, durability() - MELEE_DAMAGE)
       flash(fighter)
       await wait(800)
       await say('A scrapper is destroyed when its damage reaches its durability. Its owner gets some scrap back for the parts.')

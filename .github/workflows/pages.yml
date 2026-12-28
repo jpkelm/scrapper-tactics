@@ -27,5 +27,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          # Re-running a run keeps its earlier uploads, so each attempt needs its own name.
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

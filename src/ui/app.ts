@@ -9,6 +9,7 @@ import { buildGarages } from './garage'
 import { layGround } from './ground'
 import { heapArt } from './heap'
 import { mechArt, workerArt } from './robots'
+import { setTeams, team } from './teams'
 import { openTutorial } from './tutorial'
 import { banner, clearEffects, gain, pulse, showAttack, showDig } from './effects'
 import { ENERGY, SCRAP, bar, cardTile, cost, esc, name, plain, weaponLine, damageDice } from './describe'
@@ -131,6 +132,7 @@ function schedule() {
 
 function start_(seed: number) {
   s = newGame(seed)
+  setTeams(seed)
   sel = null
   inspect = null
   dialog = null
@@ -202,7 +204,7 @@ function section(player: number, id: SectionId): string {
     if (!c) return `<span class="chip none door" title="Empty scrapper bay ${b}"><b>bay ${b}</b>${open ? quick(`bay:${b}`, `Build ${cheapestBuild()}+${SCRAP}`, `Build a scrapper in bay ${b}`, a => a.type === 'build' && a.bay === b) : ''}</span>`
     if (c.pos) return `<span class="chip out open" data-peek="${player}:${b}">${b} is out</span>`
     const k = targetKey(player, { kind: 'scrapper', bay: b })
-    return `<button class="chip parked open${pick(k)}${isSelected(player, { kind: 'scrapper', bay: b })}" data-key="${k}" data-unit="${k}" data-peek="${player}:${b}" aria-label="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${b}</button>`
+    return `<button class="chip parked open${pick(k)}${isSelected(player, { kind: 'scrapper', bay: b })}" data-key="${k}" data-unit="${k}" data-peek="${player}:${b}" aria-label="${scrapperTitle(c)}">${mechArt(team(player), !!c.weapon)}${b}</button>`
   }).join('')
   const sights = inSights(player, id)
   return `<div class="garage ${id === 'main' ? 'main' : 'side'} p${player}${pick(key)}${sights ? ' sighted' : ''}" ${at} data-key="${key}" ${options.has(key) ? `role="button" tabindex="0" aria-label="${NAMES[player]}: ${id} section"` : ''}>
@@ -221,16 +223,18 @@ function board(): string {
   if (s.phase !== 'over') h += `<div class="turn p${s.current}" data-unit="turn">${s.current === YOU ? 'Your turn' : "Computer's turn"}</div>`
   for (const player of [CPU, YOU]) for (const id of ['left', 'main', 'right'] as const) h += section(player, id)
   s.heaps.forEach((p, i) => {
-    h += `<button class="heap${pick(`heap:${i}`)}" ${area(p.x, p.y, 2)} data-key="heap:${i}" title="Scrap heap ${i + 1}, ${p.cards.length} cards">${heapArt(i, p.cards.length)}<span><b>${p.cards.length}</b> <small>heap ${i + 1}</small></span></button>`
+    // Cards being looked at still belong to the heap until one is kept.
+    const cards = p.cards.length + (s.pending?.heap === i ? s.pending.cards.length : 0)
+    h += `<button class="heap${pick(`heap:${i}`)}" ${area(p.x, p.y, 2)} data-key="heap:${i}" title="Scrap heap ${i + 1}, ${cards} cards">${heapArt(i, cards)}<span><b>${cards}</b> <small>heap ${i + 1}</small></span></button>`
   })
   s.players.forEach((p, player) => {
     for (const w of p.workers) if (w.pos) {
       const u: UnitRef = { kind: 'worker', id: w.id }, k = targetKey(player, u)
-      h += `<button class="unit worker p${player}${pick(k)}${isSelected(player, u)}" ${area(w.pos.x, w.pos.y, 1)} data-key="${k}" data-unit="${k}" title="${NAMES[player]}: Worker ${w.id + 1}">${workerArt}</button>`
+      h += `<button class="unit worker p${player}${pick(k)}${isSelected(player, u)}" ${area(w.pos.x, w.pos.y, 1)} data-key="${k}" data-unit="${k}" title="${NAMES[player]}: Worker ${w.id + 1}">${workerArt(team(player))}</button>`
     }
     for (const c of p.scrappers) if (c.pos) {
       const u: UnitRef = { kind: 'scrapper', bay: c.bay }, k = targetKey(player, u), full = scrapperDurability(c)
-      h += `<button class="unit scrapper p${player}${pick(k)}${isSelected(player, u)}${c.attacked ? ' used' : ''}" ${area(c.pos.x, c.pos.y, 2)} data-key="${k}" data-unit="${k}" data-peek="${player}:${c.bay}" aria-label="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${c.weapon ? `<span class="damage">${damageDice(cardOf(c.weapon.card, 'weapon'))}</span>` : ''}<em>${c.bay}</em>${bar(full - c.damage, full)}</button>`
+      h += `<button class="unit scrapper p${player}${pick(k)}${isSelected(player, u)}${c.attacked ? ' used' : ''}" ${area(c.pos.x, c.pos.y, 2)} data-key="${k}" data-unit="${k}" data-peek="${player}:${c.bay}" aria-label="${scrapperTitle(c)}">${mechArt(team(player), !!c.weapon)}${c.weapon ? `<span class="damage">${damageDice(cardOf(c.weapon.card, 'weapon'))}</span>` : ''}<em>${c.bay}</em>${bar(full - c.damage, full)}</button>`
     }
   })
   if (s.current === YOU && s.phase === 'action') {
@@ -375,7 +379,7 @@ function crew(i: number): string {
   return `<div class="crew p${i}">${workers.filter(w => !w.pos).map(w => {
     const u: UnitRef = { kind: 'worker', id: w.id }
     const why = !mine ? 'Wait for your turn' : energy < MOVE_COST ? 'Not enough energy' : ''
-    return `<div class="idle${isSelected(i, u)}" data-unit="${targetKey(i, u)}" title="${i === YOU && why ? why : `Worker ${w.id + 1}, in the garage`}">${workerArt}${i === YOU ? `<button data-do="worker:${w.id}" aria-label="Deploy worker ${w.id + 1}" ${why ? 'disabled' : ''}>Deploy</button>` : ''}</div>`
+    return `<div class="idle${isSelected(i, u)}" data-unit="${targetKey(i, u)}" title="${i === YOU && why ? why : `Worker ${w.id + 1}, in the garage`}">${workerArt(team(i))}${i === YOU ? `<button data-do="worker:${w.id}" aria-label="Deploy worker ${w.id + 1}" ${why ? 'disabled' : ''}>Deploy</button>` : ''}</div>`
   }).join('')}</div>`
 }
 
@@ -470,7 +474,8 @@ function flash(before: GameState) {
 function announceRound() {
   const ms = fast ? 1200 : 2300
   pauseUntil = performance.now() + ms * 0.85
-  banner(`Round ${s.round}`, s.starter === YOU ? 'You go first' : 'The computer goes first', `p${s.starter}`, ms)
+  const first = s.starter === YOU ? 'You go first' : 'The computer goes first'
+  banner(`Round ${s.round}`, s.round === 1 ? `You are ${team(YOU)}. ${first}` : first, `p${s.starter}`, ms)
 }
 
 function announceDrop() {

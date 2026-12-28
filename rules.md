@@ -1,70 +1,212 @@
 # Scrapper Tactics
 
-A game where players build out their garage infrastructure and search through scrap heaps to eventually build a squadron of mechs known as scrappers, who will enter the junk yard and try to take out the opposing garages.
+**Players:** 1-4 (online is 2 players for now)
 
-The game supports 1-4 players (online is just 2 players for now).
-
-## Resources and Components
-
-* **Scrap** \- Represents metallic junk scavenged from the junk yard and used to expand your garage and build scrappers. Scrap is kept between turns.
-* **Energy** \- Created by generators that are set up in your garage. They provide power necessary to operate your workers, scrappers, and weaponry.
-* **Worker** \- A small unit that goes out into the junkyard and searches scrap heaps for scrap and parts. A player has workers available at all times. If one gets destroyed, it simply moves back to the garage and can be re-deployed.
-
-Stock generator \- Cost 3 scrap, produces 2 energy
-Stock torso \- Cost 5 scrap, 3 durability, 1 recycle value
-Stock legs \- Cost 5 scrap, 3 durability, 1 recycle value
-
-Scrap is represented by gear tokens.
-Energy is represented by electricity tokens.
-Workers are represented by a 1x1 card.
-Scrappers are represented by a 2x2 card.
-
-Junkyard cards are 2x2 and contain a mixture of torsos, legs, generators, weapons, scrap, and events. Each junkyard card has a recycle value.
-
-## Setup
-
-The junkyard board is placed in the middle. It is a 12x12 grid.
-
-Each player receives a 6x3 garage board and 3 workers, all that match their color (red, blue, green, yellow). A garage board can hold up to 4 generators, and it has two bays that can hold two fully-built scrappers. The garage board is placed on one edge of the junkyard board such that the squares line up.
-
-Expansion boards are placed off to the side and are 3x3 tiles in size.
-
-Junkyard cards are shuffled and each player is dealt a hand of 4 cards. The remaining are split into 5 different piles as evenly as possible and randomly placed on the junkyard grid. Two d10 dice can be rolled to determine where these piles are placed.
+Build up your garage, dig through scrap heaps, and assemble a squadron of mechs known as scrappers. Then send them across the junkyard to take out the opposing garages.
 
 ## Goal
 
 Be the last player with a standing garage.
 
-## Play
+## Components
 
-At the start of the first round, randomly determine a player to be the starter for that round.
+* 1 junkyard board (12x12 squares)
+* 100 junkyard cards: 24 weapons, 16 torsos, 16 legs, 16 generators, 16 scrap, and 12 events
+* Stock generators, stock torsos, and stock legs
+* Gear tokens (scrap) and electricity tokens (energy)
+* 2 ten-sided dice (d10) and 6 six-sided dice (d6)
+* For each player, in their color (red, blue, green, or yellow):
+  * 1 garage board (6x3 squares)
+  * 2 expansion boards (3x3 squares)
+  * 3 worker cards (1x1 square)
+  * 4 scrapper cards (2x2 squares), numbered 1-4 to match the scrapper bays
 
-At the start of each turn, players will add up the total energy produced by their generators and have that energy available to spend during the turn.
+Stock parts and tokens are unlimited. If you run out, use any substitute.
 
-Starting with the starter player, that player will take a single action and then the player to their left has an opportunity to perform an action. Repeat this process, one action at a time, until all players pass. Once all players pass the round ends. The starter player then moves clockwise and a new round starts.
+## Key Terms
+
+* **Round:** Players take turns until everyone passes in a row. That completes one round.
+* **Turn:** One player's opportunity to take a single standard action or pass.
+* **Scrap:** Pays for building. You keep unspent scrap from round to round.
+* **Energy:** Pays for moving, digging, and attacking. Unspent energy is lost at the end of the round.
+* **Unit:** A worker or a scrapper.
+* **Garage section:** Your main garage or one of your expansions. Each is a separate target.
+* **Touching:** Sharing the edge of a square. Squares that meet only at a corner are not touching.
+* **Durability:** The amount of damage needed to destroy something.
+* **Hand limit:** You can hold up to 8 cards.
+* **Recycle value:** The scrap a card is worth when it is recycled or destroyed.
+
+## Setup
+
+1. Place the junkyard board in the middle of the table.
+2. Each player takes the garage board, expansion boards, workers, and scrapper cards of one color.
+3. Each player centers their garage board on a different edge of the junkyard, lining up the squares. With 2 players, use opposite edges. Set the expansion boards aside.
+4. Each player places 1 stock generator in their garage and takes 3 scrap.
+5. Shuffle the junkyard cards and deal 4 to each player. Keep your hand secret.
+6. Split the remaining cards, face down, into 5 scrap heaps as evenly as possible.
+7. Place the scrap heaps in the junkyard, as described below.
+8. Randomly choose the starting player for the first round.
+
+### Placing Scrap Heaps
+
+Each scrap heap covers 2x2 squares. For each one, roll 2d10: one die gives the column and the other gives the row of the heap's top-left square. Reroll a heap if it would:
+
+* overlap another heap,
+* cover any of the two rows nearest a garage,
+* leave no route wide enough for a scrapper (2 squares) to cross between the garages, or
+* leave any heap that a worker cannot reach.
+
+Heaps may be placed side by side.
+
+## Round Overview
+
+Each round has three steps:
+
+1. **Gain energy.** Each player gains energy equal to the total produced by their generators.
+2. **Take turns.** Beginning with the starting player and going clockwise, each player takes one turn at a time.
+3. **End the round.** When all players pass in a row, the round ends. All unspent energy is lost, and the player to the left of the starting player becomes the starting player for the next round.
+
+### Your Turn
+
+On your turn, take **one** standard action or pass. Before you do, you may take any number of free actions.
+
+Passing does not take you out of the round. If another player takes a standard action after you pass, you may act again on your next turn.
 
 ## Standard Actions
 
-There are many standard actions available to players:
+| Action | Cost | Summary |
+|---|---|---|
+| Move | 1 energy | Move a worker or scrapper |
+| Dig | 1 energy | Take a card from a scrap heap |
+| Build a Scrapper | Torso + legs, in scrap | Place a new scrapper in a bay |
+| Set Up a Generator | Card's scrap cost | Produce more energy each round |
+| Expand | 5 scrap | Add an expansion to your garage |
+| Attach a Weapon | Card's scrap cost | Arm a scrapper or garage section |
+| Attack | Weapon's energy cost, or 1 energy for a physical hit | Damage an enemy target |
+| Play an Event | Card's scrap and energy cost | Resolve an event card |
 
-* Move a unit \- (1 energy cost) A worker or scrapper may be moved. Moving a unit costs 1 energy. Workers may move up to 3 squares, scrappers can only move one. When moving a worker or scrapper from the garage, you may select any square touching your garage to start from. Movement can only be done in cardinal directions.
+### Move
 
-* Search \- (1 energy cost) Select one of your workers currently touching a scrap heap. Select the top 3 cards from that scrapheap, choose one, and put it into your hand. The rest are put on the bottom of that scrap heap in any order.
+Pay 1 energy to move one of your units:
 
-* Build a Scrapper \- (variable scrap cost) Build a scrapper by placing a torso card and leg card into one of your available numbered garage bays. You must pay scrap equal to the cost of the torso and legs. When you do, take the card that is associated with the garage bay number you placed it in (1, 2, 3, etc). That card is now available for the Move a Unit action, and is representative of the unit in the scrapper bay. You may select a stock torso or stock legs instead of one from your hand.
+* A **worker** moves up to 3 squares.
+* A **scrapper** moves up to the number of squares shown on its legs: 2 for most legs, 3 for fast ones.
 
-* Setup Generator \- (variable scrap cost) \- Add a generator to an available generator slot in your garage or garage expansions. At the start of each turn, a generator adds its generator value to your energy pool. Generators can be played from hand if you have a special one, or you can build a stock one.
+Units move up, down, left, or right, never diagonally. They cannot move through or stop on scrap heaps or other units. A scrapper needs all 4 of its squares to be clear at every step.
 
-* Expand \- (5 scrap cost) Add a garage expansion onto your side of the board. A garage expansion does not immediately provide benefit, but does allow you to house more generators and scrappers. Each garage expansion can hold 2 generators and adds one more scrapper bay.
+**Leaving the garage:** Place the unit on any clear space in the junkyard touching one of your garage sections. It may then make its full move as part of the same action.
 
-* Attach \- (variable scrap cost) Place a weapon card onto an unarmed scrapper, to your garage, or one of your garage expansions. You must pay scrap equal to its cost. A scrapper can only have a single weapon. Your garage can hold up to 2 weapons. A garage expansion can hold a single weapon.
+You may move a unit more than once per round, paying 1 energy each time.
 
-* Attack\- (variable energy cost) Fire one of your weapons that has not been fired this round. You must pay energy equal to the energy cost the weapon specifies. Your target must be within the firing area specified on the weapon. Roll the number of dice the weapon specifies and deal that much damage to your target. If the damage on the unit exceeds their durability, it is destroyed. The player that owned it receives scrap equal to the recycle values on the destroyed cards (if present). A scrapper may elect to physically hit a target touching them instead of firing a weapon. This attack does 2 damage.
+### Dig
 
-* Play an Event \- (variable scrap/power cost) Play an event card from hand, paying the cost specified on the card.
+Pay 1 energy and choose one of your workers that is touching a scrap heap. Look at the top 3 cards of that heap, add one to your hand, then shuffle the rest and put them on the bottom of the heap without looking at their order.
+
+* A worker must be touching a scrap heap to dig in it.
+* You cannot dig while holding 8 cards. Use or recycle a card first.
+* Each worker can dig in each scrap heap only once per round. A worker touching two heaps can dig in both without moving, using a separate action and paying 1 energy for each.
+* Different workers may dig in the same heap in the same round.
+
+### Build a Scrapper
+
+Choose one torso and one legs, each either from your hand or from the stock parts. Pay their combined scrap cost and place them in one of your empty scrapper bays. Take the scrapper card with the same number as the bay. The scrapper stays in its bay until you move it into the junkyard.
+
+A scrapper's durability is its torso's durability plus its legs' durability. Its bay stays occupied until the scrapper is destroyed, even while the scrapper is in the junkyard.
+
+### Set Up a Generator
+
+Pay the scrap cost of a generator from your hand or a stock generator, and place it in an empty generator slot in any of your garage sections. It begins producing energy at the start of the next round.
+
+### Expand
+
+Pay 5 scrap and place an expansion board on the empty space to the left or right of your main garage. You can have up to 2 expansions.
+
+| Garage section | Durability | Generator slots | Scrapper bays | Weapon slots |
+|---|---|---|---|---|
+| Main garage | 30 | 4 | 2 (bays 1 and 2) | 2 |
+| Expansion | 8 | 2 | 1 (bay 3 on the left, 4 on the right) | 1 |
+
+### Attach a Weapon
+
+Pay the scrap cost of a weapon from your hand and attach it to one of your unarmed scrappers or to an empty weapon slot in one of your garage sections. A scrapper can hold only 1 weapon. It can be armed in its bay or in the junkyard.
+
+### Attack
+
+Attack with a weapon or make a physical hit. You can target an enemy garage section or an enemy unit in the junkyard. Scrappers still in their bays cannot attack or be targeted.
+
+**Weapon attack**
+
+1. Choose one of your weapons that has not been fired this round.
+2. Choose a target in its firing area (see [Firing Areas](#firing-areas)).
+3. Pay the weapon's energy cost.
+4. Roll the number of d6 shown on the weapon. The total is the damage dealt.
+
+**Physical hit:** Pay 1 energy and choose a target touching one of your scrappers. Deal 2 damage to it.
+
+Each scrapper can attack only once per round, with either its weapon or a physical hit.
+
+### Play an Event
+
+Pay the scrap and energy cost of an event card from your hand and follow its text. Then remove the card from the game.
 
 ## Free Actions
 
-These actions can be taken at any point while they have priority for performing a standard action:
+You may take free actions on your turn before your standard action or before passing.
 
-* Salvage a card \- Reveal a card from hand and place it on the bottom of one of the scrap heaps. Gain scrap equal to its recycle value.
+### Recycle a Card
+
+Reveal a card from your hand and gain scrap equal to its recycle value. Then remove the card from the game.
+
+## Firing Areas
+
+Each weapon shows a pattern and a range. Weapons can fire in any direction the pattern allows.
+
+To measure range, count squares up, down, left, or right from the attacker's nearest square to the target's nearest square. A target touching the attacker is at range 1.
+
+| Pattern | What it can hit |
+|---|---|
+| **Line** | Targets in a straight row or column, up to the weapon's range. Scrap heaps and units block the shot, including your own units. |
+| **Radius** | Any target up to the weapon's range, even past obstacles. |
+| **Arc** | Any target between the weapon's minimum and maximum range, even past obstacles. |
+
+A weapon in a garage section measures from that section.
+
+## Damage and Destruction
+
+Damage stays on a target from round to round, so keep track of it. A target is destroyed when its total damage is **equal to or higher than** its durability.
+
+| Target | Durability | When destroyed |
+|---|---|---|
+| Worker | 1 | Returns to its owner's garage and can be moved out again. |
+| Scrapper | Torso + legs | Its torso, legs, and weapon are lost, and its bay becomes empty. |
+| Expansion | 8 | Its generators, weapon, and any scrapper still in its bay are lost. A scrapper already in the junkyard survives. The owner may build the expansion again. |
+| Main garage | 30 | Its owner is out of the game. |
+
+When cards are destroyed, their owner gains scrap equal to the total of their recycle values. Then remove those cards from the game, and return any stock parts to the supply.
+
+## Junkyard Cards
+
+Every junkyard card has a recycle value and can be recycled.
+
+| Card | What it shows | Use |
+|---|---|---|
+| Generator | Scrap cost, energy per round | Set Up a Generator |
+| Torso | Scrap cost, durability | Build a Scrapper |
+| Legs | Scrap cost, durability, movement | Build a Scrapper |
+| Weapon | Scrap cost, energy cost, dice, pattern, range | Attach a Weapon |
+| Event | Scrap cost, energy cost, effect | Play an Event |
+| Scrap | A high recycle value | Recycle a Card |
+
+### Stock Parts
+
+Stock parts are always available and never go in your hand.
+
+| Part | Scrap cost | Provides | Recycle value |
+|---|---|---|---|
+| Stock generator | 3 | 2 energy per round | 0 |
+| Stock torso | 5 | 3 durability | 1 |
+| Stock legs | 5 | 3 durability, 2 movement | 1 |
+
+## End of the Game
+
+A player is out of the game as soon as their main garage is destroyed, even if they still have expansions or scrappers. The last player with a standing main garage wins.

@@ -1,0 +1,5 @@
+[
+  {"id": "stock-generator", "type": "generator", "name": "Stock Generator", "cost": 3, "energy": 2, "recycle": 0, "text": "Always available."},
+  {"id": "stock-torso", "type": "torso", "name": "Stock Torso", "cost": 5, "durability": 3, "recycle": 1, "text": "Always available."},
+  {"id": "stock-legs", "type": "legs", "name": "Stock Legs", "cost": 5, "durability": 3, "move": 2, "recycle": 1, "text": "Always available."}
+]

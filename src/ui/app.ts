@@ -1,0 +1,461 @@
+import { chooseAction } from '../ai/ai'
+import { cardOf, getCard } from '../engine/cards'
+import { BOARD, EXPANSION, GARAGE_DEPTH, MAX_HAND, MELEE_COST, MELEE_DAMAGE, MOVE_COST } from '../engine/constants'
+import { sectionRect } from '../engine/board'
+import { applyAction, freeBays, legalActions, scrapperDurability, sectionSpec } from '../engine/rules'
+import { income, newGame } from '../engine/setup'
+import type { Action, EventTarget, GameState, Mount, MountRef, Scrapper, SectionId, Target, UnitRef } from '../engine/types'
+import { banner, clearEffects, gain, pulse } from './effects'
+import { ENERGY, SCRAP, cost, esc, name, plain, stats, weaponLine } from './describe'
+
+const YOU = 0, CPU = 1
+const NAMES = ['You', 'Computer']
+
+type Selection =
+  | { kind: 'unit'; unit: UnitRef; melee: boolean }
+  | { kind: 'mount'; mount: MountRef }
+  | { kind: 'card'; id: string }
+  | { kind: 'stock-generator' }
+  | { kind: 'expand' }
+
+let root: HTMLElement
+let s: GameState
+let sel: Selection | null = null
+let dialog: 'build' | 'new' | 'help' | null = null
+let build = { torso: 'stock-torso', legs: 'stock-legs', bay: 0 }
+/** The computer waits until this time, so a round banner can be read. */
+let pauseUntil = 0
+let fast = false
+let resultSeen = false
+let timer = 0
+let legal: Action[] = []
+let options = new Map<string, Action>()
+
+const targetKey = (player: number, t: Target) => `${player}:${t.kind}:${t.kind === 'scrapper' ? t.bay : t.id}`
+const mountKey = (player: number, m: MountRef) =>
+  m.kind === 'scrapper' ? targetKey(player, m) : `${player}:mount:${m.id}:${m.slot}`
+
+/** Which board pieces can be clicked for the current selection, and what each click does. */
+function optionsFor(): Map<string, Action> {
+  const out = new Map<string, Action>()
+  if (!sel || s.current !== YOU || s.phase !== 'action') return out
+  const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  const eventKey = (t: EventTarget | null, card: string) => {
+    if (!t) return ''
+    if (t.kind === 'heap') return `heap:${t.heap}`
+    if (t.kind === 'mount') return mountKey(CPU, t.mount)
+    const mine = cardOf(card, 'event').effects.some(e => e.type === 'repair')
+    return targetKey(mine ? YOU : CPU, t)
+  }
+  for (const a of legal) {
+    if (sel.kind === 'unit') {
+      if (a.type === 'move' && eq(a.unit, sel.unit)) out.set(`to:${a.to.x},${a.to.y}`, a)
+      if (a.type === 'dig' && sel.unit.kind === 'worker' && a.worker === sel.unit.id) out.set(`heap:${a.heap}`, a)
+      if (a.type === 'attack' && eq(a.source, sel.unit) && a.melee === sel.melee) out.set(targetKey(CPU, a.target), a)
+    } else if (sel.kind === 'mount') {
+      if (a.type === 'attack' && eq(a.source, sel.mount)) out.set(targetKey(CPU, a.target), a)
+    } else if (sel.kind === 'expand') {
+      if (a.type === 'expand') out.set(`expand:${a.side}`, a)
+    } else if (sel.kind === 'stock-generator') {
+      if (a.type === 'generator' && a.card === 'stock-generator') out.set(`${YOU}:section:${a.section}`, a)
+    } else {
+      if (a.type === 'generator' && a.card === sel.id) out.set(`${YOU}:section:${a.section}`, a)
+      if (a.type === 'attach' && a.card === sel.id) out.set(targetKey(YOU, a.to), a)
+      if (a.type === 'event' && a.card === sel.id) out.set(eventKey(a.target, a.card), a)
+    }
+  }
+  return out
+}
+
+function act(a: Action) {
+  const before = s
+  const card = 'card' in a ? root.querySelector(`[data-card="${a.card}"]`)?.getBoundingClientRect() : undefined
+  s = applyAction(s, a)
+  // Keep a unit selected while it is still useful, so moving again takes one click.
+  if (a.type !== 'move' && a.type !== 'dig') sel = null
+  if (a.type === 'pass' || s.phase === 'over') sel = null
+  dialog = null
+  render()
+  flash(before)
+  celebrate(before, card)
+  schedule()
+}
+
+function schedule() {
+  clearTimeout(timer)
+  if (s.phase === 'over' || s.current !== CPU) return
+  const wait = fast ? 120 : s.phase === 'dig' ? 350 : 900
+  timer = window.setTimeout(() => act(chooseAction(s)), Math.max(wait, pauseUntil - performance.now()))
+}
+
+function start_(seed: number) {
+  s = newGame(seed)
+  sel = null
+  dialog = null
+  resultSeen = false
+  history.replaceState(null, '', `?seed=${seed}`)
+  clearEffects()
+  render()
+  announceRound()
+  schedule()
+}
+const randomSeed = () => 1 + Math.floor(Math.random() * 999999)
+
+// ---------- drawing ----------
+
+const pick = (key: string) => (options.has(key) ? ' can' : '')
+const bar = (left: number, full: number) =>
+  `<span class="bar" title="${left} of ${full} durability left"><i style="width:${(100 * left) / full}%"></i><b>${left}/${full}</b></span>`
+
+const mechArt = (armed: boolean) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 27h6v9h-8v-4zM23 27h6l2 5v4h-8z" class="dark"/><rect x="8" y="9" width="24" height="19" rx="4"/><rect x="13" y="13" width="14" height="5" rx="2" class="eye"/><path d="M3 13h5v12H3zM32 13h5v12h-5z" class="dark"/>${armed ? '<path d="M28 2h4v14h-4zM26 14h8v5h-8z" class="gun"/>' : ''}</svg>`
+const bot = `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="5" width="12" height="9" rx="3"/><rect x="7" y="8" width="6" height="2.5" rx="1" class="eye"/><circle cx="7" cy="16" r="2" class="dark"/><circle cx="13" cy="16" r="2" class="dark"/></svg>`
+
+const area = (x: number, y: number, w: number, h = w) =>
+  `style="grid-area:${y + GARAGE_DEPTH + 1}/${x + 2}/span ${h}/span ${w}"`
+
+function scrapperTitle(c: Scrapper): string {
+  return plain(`Scrapper ${c.bay}: ${name(c.torso)} + ${name(c.legs)}, ${scrapperDurability(c) - c.damage} of ${scrapperDurability(c)} durability, move ${cardOf(c.legs, 'legs').move}. ${c.weapon ? weaponLine(c.weapon.card) + mountNote(c.weapon) : 'No weapon'}`)
+}
+const mountNote = (m: Mount) => (m.disabledUntil >= s.round ? ' - disabled' : m.fired ? ' - already fired' : '')
+
+function section(player: number, id: SectionId): string {
+  const r = sectionRect(player, id), at = area(r.x, r.y, r.w, r.h)
+  const p = s.players[player], sec = p.sections.find(x => x.id === id)
+  if (!sec) {
+    if (id !== 'main' && options.has(`expand:${id}`) && player === YOU)
+      return `<button class="lot can" ${at} data-key="expand:${id}">Expand here</button>`
+    return `<div class="lot" ${at}>${id === 'main' ? 'Destroyed' : 'Empty lot'}</div>`
+  }
+  const spec = sectionSpec(id), key = `${player}:section:${id}`
+  const slots = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('')
+  const gens = slots(spec.generatorSlots, i => {
+    const g = sec.generators[i]
+    return g ? `<span class="chip gen" data-energy="${cardOf(g, 'generator').energy}" title="${name(g)}: +${cardOf(g, 'generator').energy} energy each round">⚡${cardOf(g, 'generator').energy}</span>` : '<span class="chip none" title="Empty generator slot">⚡</span>'
+  })
+  const guns = slots(spec.weaponSlots, i => {
+    const m = sec.weapons[i]
+    if (!m) return '<span class="chip none" title="Empty weapon slot">weapon</span>'
+    const ref: MountRef = { kind: 'section', id, slot: i }, k = mountKey(player, ref)
+    const on = sel?.kind === 'mount' && player === YOU && mountKey(YOU, sel.mount) === k
+    return `<button class="chip gun${m.fired || m.disabledUntil >= s.round ? ' used' : ''}${pick(k)}${on ? ' on' : ''}" data-key="${k}" data-mount="${player}:${id}:${i}" title="${plain(weaponLine(m.card)) + mountNote(m)}">${name(m.card)}</button>`
+  })
+  const bays = (id === 'main' ? [1, 2] : id === 'left' ? [3] : [4]).map(b => {
+    const c = p.scrappers.find(x => x.bay === b)
+    if (!c) return `<span class="chip none" title="Empty scrapper bay ${b}">bay ${b}</span>`
+    if (c.pos) return `<span class="chip out" title="${scrapperTitle(c)}">${b} is out</span>`
+    const k = targetKey(player, { kind: 'scrapper', bay: b })
+    return `<button class="chip parked${pick(k)}${isSelected(player, { kind: 'scrapper', bay: b })}" data-key="${k}" data-unit="${k}" title="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${b}</button>`
+  }).join('')
+  return `<div class="garage p${player}${pick(key)}" ${at} data-key="${key}" ${options.has(key) ? `role="button" tabindex="0" aria-label="${NAMES[player]}: ${id} section"` : ''}>
+    ${bar(spec.durability - sec.damage, spec.durability)}
+    <div class="row">${gens}</div><div class="row">${guns}</div><div class="row">${bays}</div></div>`
+}
+
+function isSelected(player: number, u: UnitRef): string {
+  return player === YOU && sel?.kind === 'unit' && targetKey(YOU, sel.unit) === targetKey(YOU, u) ? ' on' : ''
+}
+
+function board(): string {
+  let h = ''
+  for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++) h += `<i class="cell${(x + y) % 2 ? ' odd' : ''}" ${area(x, y, 1)}></i>`
+  // Slides between the two garages as the turn changes.
+  if (s.phase !== 'over') h += `<div class="turn p${s.current}" data-unit="turn">${s.current === YOU ? 'Your turn' : "Computer's turn"}</div>`
+  for (const player of [CPU, YOU]) for (const id of ['left', 'main', 'right'] as const) h += section(player, id)
+  s.heaps.forEach((p, i) => {
+    h += `<button class="heap${pick(`heap:${i}`)}" ${area(p.x, p.y, 2)} data-key="heap:${i}" title="Scrap heap ${i + 1}, ${p.cards.length} cards"><b>${p.cards.length}</b><small>heap ${i + 1}</small></button>`
+  })
+  s.players.forEach((p, player) => {
+    for (const w of p.workers) if (w.pos) {
+      const u: UnitRef = { kind: 'worker', id: w.id }, k = targetKey(player, u)
+      h += `<button class="unit worker p${player}${pick(k)}${isSelected(player, u)}" ${area(w.pos.x, w.pos.y, 1)} data-key="${k}" data-unit="${k}" title="${NAMES[player]}: Worker ${w.id + 1}">${bot}</button>`
+    }
+    for (const c of p.scrappers) if (c.pos) {
+      const u: UnitRef = { kind: 'scrapper', bay: c.bay }, k = targetKey(player, u), full = scrapperDurability(c)
+      h += `<button class="unit scrapper p${player}${pick(k)}${isSelected(player, u)}${c.attacked ? ' used' : ''}" ${area(c.pos.x, c.pos.y, 2)} data-key="${k}" data-unit="${k}" title="${scrapperTitle(c)}">${mechArt(!!c.weapon)}<em>${c.bay}</em>${bar(full - c.damage, full)}</button>`
+    }
+  })
+  const big = sel?.kind === 'unit' && sel.unit.kind === 'scrapper'
+  for (const [k, a] of options) if (a.type === 'move')
+    h += `<button class="to${big ? ' big' : ''}" ${area(a.to.x, a.to.y, big ? 2 : 1)} data-key="${k}" aria-label="Move to column ${a.to.x + 1}, row ${a.to.y + 1}"><i></i></button>`
+  return `<div class="board">${h}</div>`
+}
+
+function cardTile(id: string, attrs: string, extra = ''): string {
+  const c = getCard(id)
+  return `<button class="card ${c.type}${extra}" ${attrs}><span class="top"><small>${c.type}</small><span>${cost(c)}</span></span>
+    <strong>${esc(c.name)}</strong><span class="stats">${stats(c)}</span><span class="text" title="${esc(c.text)}">${esc(c.text)}</span><small class="rec">Recycle ${c.recycle}${SCRAP}</small></button>`
+}
+
+/** What a card in hand can be used for now, besides recycle. */
+function uses(id: string): Action[] {
+  const { type } = getCard(id)
+  return legal.filter(a => (type === 'torso' || type === 'legs' ? a.type === 'build' && a[type] === id : a.type !== 'recycle' && 'card' in a && a.card === id))
+}
+const USE_LABEL = { generator: 'Set up', torso: 'Build', legs: 'Build', weapon: 'Attach', event: 'Play', scrap: '' }
+
+/** A card in your hand, with buttons that appear when it is pointed at, focused or selected. */
+function handCard(id: string): string {
+  const c = getCard(id), mine = s.current === YOU && s.phase === 'action', on = sel?.kind === 'card' && sel.id === id
+  const usable = mine && uses(id).length > 0
+  const use = c.type === 'scrap' ? '' : `<button class="main" data-hand="use:${id}" ${usable ? '' : `disabled title="${mine ? 'You cannot pay for this, or there is nowhere to use it' : 'Wait for your turn'}"`}>${USE_LABEL[c.type]}</button>`
+  return `<div class="held${on ? ' open' : ''}">${cardTile(id, `data-card="${id}"`, on ? ' on' : '')}<div class="card-actions">${use}<button data-hand="recycle:${id}" ${mine ? '' : 'disabled'}>Recycle +${c.recycle}${SCRAP}</button></div></div>`
+}
+
+/** What the current selection can do, or why it can do nothing. */
+function hint(): string {
+  const p = s.players[YOU]
+  if (s.phase === 'over') return s.winner === YOU ? 'You won.' : 'The computer won.'
+  if (s.current !== YOU) return 'The computer is thinking…'
+  if (!sel) return 'Your turn: take one action, or pass. Select a unit, garage weapon or card to begin.'
+  if (sel.kind === 'expand') return 'Choose a side for the new expansion.'
+  if (sel.kind === 'stock-generator') return options.size ? 'Choose a garage section with an open generator slot.' : `You need 3${SCRAP} and an open generator slot.`
+  if (sel.kind === 'mount') {
+    const m = p.sections.find(x => sel?.kind === 'mount' && sel.mount.kind === 'section' && x.id === sel.mount.id)!.weapons[(sel.mount as { slot: number }).slot]
+    return `${weaponLine(m.card)}${mountNote(m)}. ${options.size ? 'Choose a highlighted target.' : 'It has no target it can fire at now.'}`
+  }
+  if (sel.kind === 'unit') {
+    if (sel.unit.kind === 'worker') {
+      if (p.energy < MOVE_COST) return 'You have no energy left for this worker.'
+      if (p.hand.length >= MAX_HAND) return `Your hand is full (${MAX_HAND} cards). Use or recycle a card before digging.`
+      return [...options.values()].some(a => a.type === 'dig') ? 'Click a highlighted heap to dig in it, or a square to move.' : p.workers.find(w => sel?.kind === 'unit' && sel.unit.kind === 'worker' && w.id === sel.unit.id)!.dug.length
+          ? 'This worker has dug in every heap it is touching. It can move to a different heap and dig there this round.' : 'Choose a square. Workers next to a heap can dig in it.'
+    }
+    const { bay } = sel.unit, c = p.scrappers.find(x => x.bay === bay)!
+    const attack = [...options.values()].some(a => a.type === 'attack')
+    const does = attack ? 'Choose a highlighted enemy to attack, or a dot to move.'
+      : c.attacked ? 'It has already attacked this round.' + (options.size ? ' Choose a dot to move.' : '')
+      : options.size ? 'No enemy in reach. Choose a dot to move.' : 'It cannot move or attack now.'
+    return `${scrapperTitle(c)}. ${sel.melee ? `<b>Physical hit</b> (${MELEE_DAMAGE} damage, ${MELEE_COST}${ENERGY}). ` : ''}${does}`
+  }
+  const c = getCard(sel.id)
+  if (c.type === 'scrap') return `Recycle this to gain ${c.recycle}${SCRAP}. It is a free action, and the card leaves the game.`
+  if (c.type === 'torso' || c.type === 'legs') return 'Use the buttons on the card to build with this or recycle it.'
+  if (c.type === 'event' && options.has('')) return `${esc(c.text)} Press Play on the card to use it.`
+  if (options.size) return c.type === 'generator' ? 'Choose a garage section with an open slot.' : c.type === 'weapon' ? 'Choose an unarmed scrapper or a garage section.' : `${esc(c.text)} Choose a highlighted target.`
+  return `You can't use this now: it costs ${cost(c)}${c.type === 'generator' ? ' and needs an open generator slot' : c.type === 'weapon' ? ' and needs an unarmed scrapper or open weapon slot' : ' and needs a valid target'}.`
+}
+
+function controls(): string {
+  const mine = s.current === YOU && s.phase === 'action'
+  const can = (t: Action['type']) => mine && legal.some(a => a.type === t)
+  const b = (id: string, label: string, on: boolean, cls = '') => `<button data-do="${id}" class="${cls}" ${on ? '' : 'disabled'}>${label}</button>`
+  let context = ''
+  if (mine && sel?.kind === 'unit' && sel.unit.kind === 'scrapper') {
+    const { bay } = sel.unit
+    const hits = legal.some(a => a.type === 'attack' && a.melee && a.source.kind === 'scrapper' && a.source.bay === bay)
+    const armed = s.players[YOU].scrappers.find(c => c.bay === bay)?.weapon
+    if (armed) context += b('melee', sel.melee ? 'Use weapon instead' : 'Physical hit instead', hits || sel.melee)
+  }
+  if (sel) context += b('cancel', 'Cancel', true)
+  return `<p class="hint">${hint()}</p><div class="buttons context">${context}</div>
+    <div class="buttons main-actions">
+      ${b('worker', 'Deploy worker', mine && s.players[YOU].energy >= MOVE_COST && s.players[YOU].workers.some(w => !w.pos))}
+      ${b('build', `Build scrapper`, can('build'))}
+      ${b('stock', `Stock generator 3${SCRAP}`, mine && legal.some(a => a.type === 'generator' && a.card === 'stock-generator'))}
+      ${b('expand', `Expand garage ${EXPANSION.cost}${SCRAP}`, can('expand'))}
+      ${b('pass', 'Pass', mine, 'pass')}
+    </div>`
+}
+
+function playerBox(i: number): string {
+  const p = s.players[i], out = p.workers.filter(w => w.pos).length
+  return `<div class="who p${i}${s.current === i && s.phase !== 'over' ? ' active' : ''}"><h2>${NAMES[i]}${s.starter === i ? ' <small>starts this round</small>' : ''}</h2>
+    <span class="big" data-count="${i}:scrap">${p.scrap}${SCRAP}</span><span class="big" data-count="${i}:energy">${p.energy}<small>/${income(p)}</small>${ENERGY}</span>
+    <small>${p.hand.length} card${p.hand.length === 1 ? '' : 's'}, ${out} of ${p.workers.length} workers out</small></div>`
+}
+
+const dice = (d?: number[]) => (d ? `<span class="dice" aria-label="rolled ${d.join(', ')}">${d.map(n => String.fromCodePoint(0x267f + n)).join('')}</span>` : '')
+function logPanel(): string {
+  return `<ol class="log" aria-label="Game log">${[...s.log].reverse().slice(0, 150).map(l =>
+    l.player === null ? `<li class="round">${esc(l.text)}</li>` : `<li class="p${l.player}"><b>${NAMES[l.player]}</b> ${esc(l.text)} ${dice(l.dice)}</li>`).join('')}</ol>`
+}
+
+function modal(): string {
+  const box = (label: string, body: string) => `<div class="shade"><div class="modal" role="dialog" aria-modal="true" aria-label="${label}">${body}</div></div>`
+  if (s.phase === 'dig' && s.current === YOU) {
+    const { cards, heap } = s.pending!
+    return box('Dig results', `<h2>Keep one card</h2><p>The rest are shuffled and go to the bottom of heap ${heap + 1}.</p><div class="choices">${cards.map((c, i) => cardTile(c, `data-choose="${i}"`)).join('')}</div>`)
+  }
+  if (dialog === 'build') {
+    const p = s.players[YOU], t = cardOf(build.torso, 'torso'), l = cardOf(build.legs, 'legs'), total = t.cost + l.cost
+    const list = (type: 'torso' | 'legs') => [`stock-${type}`, ...p.hand.filter(id => getCard(id).type === type)]
+      .map(id => cardTile(id, `data-part="${type}:${id}" aria-pressed="${build[type] === id}"`, build[type] === id ? ' on' : '')).join('')
+    const bays = freeBays(p)
+    return box('Build a scrapper', `<h2>Build a scrapper</h2><h3>Torso</h3><div class="choices">${list('torso')}</div><h3>Legs</h3><div class="choices">${list('legs')}</div>
+      <p>Bay: ${bays.map(b => `<button data-bay="${b}" class="${build.bay === b ? 'on' : ''}" aria-pressed="${build.bay === b}">${b}</button>`).join(' ')}</p>
+      <p><b>${t.durability + l.durability} durability, move ${l.move}, ${total}${SCRAP}</b> (you have ${p.scrap}${SCRAP})</p>
+      <div class="buttons"><button class="main" data-do="confirm-build" ${total > p.scrap ? 'disabled' : ''}>Build</button><button data-do="close">Cancel</button></div>`)
+  }
+  if (dialog === 'new') return box('New game', `<h2>New game</h2><form data-form="new"><label>Seed <input name="seed" inputmode="numeric" pattern="[0-9]{1,9}" placeholder="random" autocomplete="off"></label>
+      <p>The same seed gives the same heaps and cards. This game is seed ${s.seed}.</p><div class="buttons"><button class="main">Start</button><button type="button" data-do="close">Cancel</button></div></form>`)
+  if (dialog === 'help') return box('How to play', `<h2>How to play</h2><ul>
+      <li>Destroy the enemy main garage (${sectionSpec('main').durability} durability) to win.</li>
+      <li>Players alternate single actions. The round ends when both pass in a row, and unspent energy is lost.</li>
+      <li>Send a worker next to a heap, then dig for cards. Moves and digs cost 1${ENERGY}. Each worker can dig once per round in every heap it is touching.</li>
+      <li>Recycle cards from your hand for scrap at any time on your turn. It does not use your action, and the card leaves the game. You can hold ${MAX_HAND} cards.</li>
+      <li>Build scrappers from a torso and legs, attach weapons, and march across the junkyard.</li>
+      <li>Weapons fire once per round. <b>Line</b> needs a clear straight path; <b>radius</b> and <b>arc</b> fire over obstacles.</li>
+      <li>Scrappers with a pale gun barrel are armed.</li>
+      <li>Hover over anything on the board for its details. Press Esc to cancel a selection.</li></ul><div class="buttons"><button class="main" data-do="close">Close</button></div>`)
+  if (s.phase === 'over' && !resultSeen) return box('Game over', `<h2>${s.winner === YOU ? 'You win!' : 'The computer wins'}</h2><p>${s.winner === YOU ? 'The enemy' : 'Your'} garage fell in round ${s.round}.</p>
+      <div class="buttons"><button class="main" data-do="new">New game</button><button data-do="replay">Replay this seed</button><button data-do="view">View board</button></div>`)
+  return ''
+}
+
+function render() {
+  legal = s.current === YOU ? legalActions(s) : []
+  options = optionsFor()
+  const old = new Map([...root.querySelectorAll<HTMLElement>('[data-unit]')].map(e => [e.dataset.unit!, e.getBoundingClientRect()]))
+  const focus = document.activeElement?.getAttribute('data-key'), focusDo = document.activeElement?.getAttribute('data-do')
+  const scroll = root.querySelector('.hand')?.scrollTop ?? 0
+  const hand = s.players[YOU].hand
+  root.innerHTML = `<main>
+    <aside class="left"><header><h1>Scrapper Tactics</h1><span>Round ${s.round}</span></header>
+      <h2>Log</h2>${logPanel()}
+      ${playerBox(YOU)}
+      <section class="panel" aria-live="polite">${controls()}</section>
+    </aside>
+    ${board()}
+    <aside class="right">${playerBox(CPU)}
+      <div class="buttons"><button data-do="new">New game</button><button data-do="help">How to play</button><button data-do="fast" class="${fast ? 'on' : ''}" aria-pressed="${fast}">Fast computer</button></div>
+      <section class="hand-area"><h2>Your hand <small>${hand.length} of ${MAX_HAND}</small></h2><div class="hand">${hand.map(handCard).join('') || '<p>No cards. Dig in a heap with a worker to find some.</p>'}</div></section></aside></main>${modal()}`
+  root.querySelector('.hand')!.scrollTop = scroll
+  const dlg = root.querySelector<HTMLElement>('.modal')
+  if (dlg) {
+    root.querySelector('main')!.inert = true
+    dlg.querySelector<HTMLElement>('input, .on, button')?.focus()
+  } else if (focus) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus()
+  else if (focusDo) root.querySelector<HTMLElement>(`[data-do="${focusDo}"]`)?.focus()
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  for (const e of root.querySelectorAll<HTMLElement>('[data-unit]')) {
+    const a = old.get(e.dataset.unit!), b = e.getBoundingClientRect()
+    if (!a || (a.x === b.x && a.y === b.y)) continue
+    // Slide underneath highlighted squares and other units, so they can still be clicked.
+    e.style.zIndex = '0'
+    const slide = e.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: e.dataset.unit === 'turn' ? 380 : 220, easing: 'ease-out' })
+    slide.onfinish = () => { e.style.zIndex = '' }
+  }
+}
+
+/** Briefly lights up whatever just took damage. */
+function flash(before: GameState) {
+  s.players.forEach((p, i) => {
+    const hit = (key: string) => root.querySelector(`[data-key="${key}"]`)?.animate([{ filter: 'brightness(3) saturate(0)' }, { filter: 'none' }], { duration: 450 })
+    for (const x of p.sections) if (x.damage > (before.players[i].sections.find(y => y.id === x.id)?.damage ?? 0)) hit(`${i}:section:${x.id}`)
+    for (const c of p.scrappers) if (c.damage > (before.players[i].scrappers.find(y => y.bay === c.bay)?.damage ?? 0)) hit(`${i}:scrapper:${c.bay}`)
+  })
+}
+
+function announceRound() {
+  const ms = fast ? 900 : 1700
+  pauseUntil = performance.now() + ms * 0.85
+  banner(`Round ${s.round}`, s.starter === YOU ? 'You go first' : 'The computer goes first', `p${s.starter}`, ms)
+}
+
+/** Shows gains flying to their counters, whose turn has begun, and the start of a round. */
+function celebrate(before: GameState, card?: DOMRect) {
+  const newRound = s.round > before.round
+  s.players.forEach((p, i) => {
+    const counter = (kind: string) => () => root.querySelector(`[data-count="${i}:${kind}"]`)
+    const source = i === before.current ? card : undefined
+    const scrap = p.scrap - before.players[i].scrap, energy = p.energy - before.players[i].energy
+    if (scrap > 0) gain(`+${scrap}${SCRAP}`, 'scrap', source, counter('scrap'))
+    if (newRound) for (const g of root.querySelectorAll<HTMLElement>(`.garage.p${i} .chip.gen`)) gain(`+${g.dataset.energy}${ENERGY}`, 'energy', g.getBoundingClientRect(), counter('energy'))
+    else if (energy > 0) gain(`+${energy}${ENERGY}`, 'energy', source, counter('energy'))
+  })
+  if (s.phase === 'over') return
+  if (newRound) announceRound()
+  if (newRound || s.current !== before.current) {
+    const color = s.current === YOU ? 'var(--you)' : 'var(--cpu)'
+    pulse(root.querySelector(`.who.p${s.current}`), color)
+    for (const g of root.querySelectorAll(`.garage.p${s.current}`)) pulse(g, color)
+  }
+}
+
+// ---------- input ----------
+
+function command(id: string) {
+  switch (id) {
+    case 'cancel': sel = null; break
+    case 'close': dialog = null; break
+    case 'new': case 'help': dialog = id; break
+    case 'view': resultSeen = true; break
+    case 'replay': return start_(s.seed)
+    case 'fast': fast = !fast; schedule(); break
+    case 'pass': return act({ type: 'pass' })
+    case 'melee': if (sel?.kind === 'unit') sel = { ...sel, melee: !sel.melee }; break
+    case 'stock': sel = { kind: 'stock-generator' }; break
+    case 'expand': sel = { kind: 'expand' }; break
+    case 'worker': sel = { kind: 'unit', unit: { kind: 'worker', id: s.players[YOU].workers.find(w => !w.pos)!.id }, melee: false }; break
+    case 'build': {
+      build = { torso: 'stock-torso', legs: 'stock-legs', bay: freeBays(s.players[YOU])[0] }
+      if (sel?.kind === 'card') {
+        const t = getCard(sel.id).type
+        if (t === 'torso' || t === 'legs') build[t] = sel.id
+      }
+      dialog = 'build'
+      break
+    }
+    case 'confirm-build': return act({ type: 'build', ...build })
+  }
+  render()
+}
+
+/** Buttons on a card in hand. Acts at once if there is only one way to use the card. */
+function handAction(what: string, id: string) {
+  if (what === 'recycle') return act({ type: 'recycle', card: id })
+  sel = { kind: 'card', id }
+  const { type } = getCard(id), ways = uses(id)
+  if (type === 'torso' || type === 'legs') return command('build')
+  if (ways.length === 1) return act(ways[0])
+  render()
+}
+
+function clickPiece(key: string) {
+  const a = options.get(key)
+  if (a) return act(a)
+  if (s.current !== YOU || s.phase !== 'action') return
+  const [player, kind, id, slot] = key.split(':')
+  if (player !== String(YOU)) return
+  if (kind === 'worker') sel = { kind: 'unit', unit: { kind, id: Number(id) }, melee: false }
+  else if (kind === 'scrapper') sel = { kind: 'unit', unit: { kind, bay: Number(id) }, melee: !s.players[YOU].scrappers.find(c => c.bay === Number(id))!.weapon }
+  else if (kind === 'mount') sel = { kind: 'mount', mount: { kind: 'section', id: id as SectionId, slot: Number(slot) } }
+  else return
+  render()
+}
+
+export function start(el: HTMLElement) {
+  root = el
+  root.addEventListener('click', ev => {
+    const e = (ev.target as HTMLElement).closest<HTMLElement>('[data-hand],[data-do],[data-choose],[data-part],[data-bay],[data-card],[data-key]')
+    if (!e) return
+    const d = e.dataset
+    if (d.hand) {
+      // Ignore the second half of a double-click: another card has moved under the pointer.
+      if (ev.detail > 1) return
+      const [what, id] = d.hand.split(':')
+      handAction(what, id)
+    } else if (d.do) command(d.do)
+    else if (d.choose) act({ type: 'choose', index: Number(d.choose) })
+    else if (d.part) { const [t, id] = d.part.split(':'); build[t as 'torso' | 'legs'] = id; render() }
+    else if (d.bay) { build.bay = Number(d.bay); render() }
+    else if (d.card) { if (s.current === YOU && s.phase === 'action') { sel = { kind: 'card', id: d.card }; render() } }
+    else if (d.key) {
+      // A garage weapon or bay inside a highlighted garage counts as clicking the garage.
+      const garage = e.parentElement?.closest<HTMLElement>('.garage')?.dataset.key
+      clickPiece(!options.has(d.key) && garage && options.has(garage) ? garage : d.key)
+    }
+  })
+  root.addEventListener('submit', ev => {
+    ev.preventDefault()
+    const text = String(new FormData(ev.target as HTMLFormElement).get('seed') ?? '').trim()
+    start_(text ? Number(text) : randomSeed())
+  })
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && (dialog || sel)) { if (dialog) dialog = null; else sel = null; render() }
+    if ((ev.key === 'Enter' || ev.key === ' ') && (ev.target as HTMLElement).matches?.('.garage[role=button]')) { ev.preventDefault(); (ev.target as HTMLElement).click() }
+  })
+  const seed = Number(new URLSearchParams(location.search).get('seed'))
+  start_(Number.isInteger(seed) && seed > 0 ? seed : randomSeed())
+}

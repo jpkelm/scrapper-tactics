@@ -1,6 +1,6 @@
 /** The four player colors, and which two are playing. */
 export type Color = 'red' | 'blue' | 'green' | 'yellow'
-const PAINT: Record<Color, string> = { red: '#e2604c', blue: '#5a9be6', green: '#62b152', yellow: '#dfae1c' }
+export const PAINT: Record<Color, string> = { red: '#e2604c', blue: '#5a9be6', green: '#62b152', yellow: '#dfae1c' }
 export const COLORS = Object.keys(PAINT) as Color[]
 
 /** Two different colors for a game: yours, then the computer's. The same seed always gives the same two. */

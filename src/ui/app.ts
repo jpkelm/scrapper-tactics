@@ -9,6 +9,7 @@ import { buildGarages } from './garage'
 import { layGround } from './ground'
 import { heapArt } from './heap'
 import { mechArt, workerArt } from './robots'
+import { splash } from './splash'
 import { setTeams, team } from './teams'
 import { openTutorial } from './tutorial'
 import { banner, clearEffects, gain, pulse, showAttack, showDig } from './effects'
@@ -23,7 +24,10 @@ type Selection =
   | { kind: 'card'; id: string }
 
 let root: HTMLElement
+/** The game being played. Not set until one is started from the title screen. */
 let s: GameState
+/** The game named in the page's address when it opened, if any. */
+let linked: number | null = null
 let sel: Selection | null = null
 let dialog: 'build' | 'new' | null = null
 let build = { torso: 'stock-torso', legs: 'stock-legs', bay: 0 }
@@ -539,7 +543,9 @@ function command(id: string) {
     case 'close': dialog = null; break
     case 'new': dialog = id; break
     // The computer waits until the tutorial is closed.
-    case 'help': clearTimeout(timer); return openTutorial(schedule)
+    case 'help': clearTimeout(timer); return openTutorial(() => { if (s) schedule() })
+    case 'start': return start_(randomSeed())
+    case 'seeded': return start_(linked!)
     case 'view': resultSeen = true; break
     case 'replay': return start_(s.seed)
     case 'fast': fast = !fast; schedule(); break
@@ -624,5 +630,7 @@ export function start(el: HTMLElement) {
     if ((ev.key === 'Enter' || ev.key === ' ') && (ev.target as HTMLElement).matches?.('.garage[role=button]')) { ev.preventDefault(); (ev.target as HTMLElement).click() }
   })
   const seed = Number(new URLSearchParams(location.search).get('seed'))
-  start_(Number.isInteger(seed) && seed > 0 ? seed : randomSeed())
+  linked = Number.isInteger(seed) && seed > 0 ? seed : null
+  root.innerHTML = splash(linked)
+  root.querySelector<HTMLElement>('.splash .main')!.focus({ focusVisible: false } as FocusOptions)
 }

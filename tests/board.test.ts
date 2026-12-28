@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { covers, distance, moveDestinations, occupied, sectionRect } from '../src/engine/board'
+import { covers, distance, movePath, moves, occupied, sectionRect } from '../src/engine/board'
 import { heapsAreFair, newGame } from '../src/engine/setup'
 import { blank, scrapper } from './helpers'
 
 const at = (x: number, y: number, n = 1) => ({ x, y, w: n, h: n })
 const none = new Uint8Array(144)
+/** Where a unit can go for 1 energy. */
+const near = (...a: Parameters<typeof moves>) => moves(...a).filter(m => m.cost === 1).map(m => m.to)
 
 describe('setup', () => {
   it('deals 4 cards each and splits the rest evenly; every seed has a crossing', () => {
@@ -29,7 +31,7 @@ describe('setup', () => {
 
 describe('movement', () => {
   it('starts from any square touching the garage, then moves up to 3', () => {
-    const d = moveDestinations(blank(), 0, { kind: 'worker', id: 0 })
+    const d = near(blank(), 0, { kind: 'worker', id: 0 })
     expect(d).toContainEqual({ x: 3, y: 11 })
     expect(d).toContainEqual({ x: 3, y: 8 })
     expect(d).not.toContainEqual({ x: 3, y: 7 })
@@ -40,14 +42,37 @@ describe('movement', () => {
     const s = blank()
     s.players[0].scrappers = [scrapper(1, { x: 5, y: 5 })]
     s.players[1].workers[0].pos = { x: 7, y: 6 }
-    const d = moveDestinations(s, 0, { kind: 'scrapper', bay: 1 })
+    const d = near(s, 0, { kind: 'scrapper', bay: 1 })
     expect(d).toContainEqual({ x: 5, y: 3 })
     expect(d).not.toContainEqual({ x: 5, y: 2 })
     // The worker at 7,6 blocks the squares to the right, and there is no jumping past it.
     expect(d).not.toContainEqual({ x: 6, y: 5 })
     expect(d).not.toContainEqual({ x: 7, y: 5 })
     s.players[0].scrappers[0].legs = 'legs-pogo-springs'
-    expect(moveDestinations(s, 0, { kind: 'scrapper', bay: 1 })).toContainEqual({ x: 5, y: 2 })
+    expect(near(s, 0, { kind: 'scrapper', bay: 1 })).toContainEqual({ x: 5, y: 2 })
+  })
+  it('goes any distance in one move for 1 energy per stretch, as far as the energy lasts', () => {
+    const s = blank(), unit = { kind: 'worker', id: 0 } as const
+    s.players[0].workers[0].pos = { x: 5, y: 11 }
+    const cost = (y: number) => moves(s, 0, unit).find(m => m.to.x === 5 && m.to.y === y)?.cost
+    expect([10, 8, 7, 5, 4, 0].map(cost)).toEqual([1, 1, 2, 2, 3, 4])
+    s.players[0].energy = 2
+    expect([5, 4].map(cost)).toEqual([2, undefined])
+    s.players[0].extraMove = 2
+    expect([6, 1].map(cost)).toEqual([1, 2])
+    s.players[0].energy = 0
+    expect(moves(s, 0, unit)).toEqual([])
+  })
+  it('charges for the way around obstacles', () => {
+    const s = blank(), unit = { kind: 'worker', id: 0 } as const
+    s.players[0].workers[0].pos = { x: 0, y: 7 }
+    // Up past the heap at 0,5 means going around its right side.
+    expect(moves(s, 0, unit).find(m => m.to.x === 0 && m.to.y === 4)!.cost).toBe(3)
+    const path = movePath(s, 0, unit, { x: 0, y: 4 })
+    expect(path).toHaveLength(8)
+    expect(path[0]).toEqual({ x: 0, y: 7 })
+    expect(path.every(({ x, y }) => !occupied(s, { units: false })[y * 12 + x])).toBe(true)
+    expect(path.slice(1).every((p, i) => Math.abs(p.x - path[i].x) + Math.abs(p.y - path[i].y) === 1)).toBe(true)
   })
 })
 

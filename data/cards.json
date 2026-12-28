@@ -5,7 +5,7 @@
     "name": "Lawnmower Motor",
     "cost": 2,
     "energy": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Two pulls and a prayer."
   },
   {
@@ -14,7 +14,7 @@
     "name": "Hamster Dynamo",
     "cost": 1,
     "energy": 1,
-    "recycle": 1,
+    "recycle": 2,
     "text": "The hamster has a union."
   },
   {
@@ -23,7 +23,7 @@
     "name": "Moped Alternator",
     "cost": 2,
     "energy": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Still smells of two-stroke."
   },
   {
@@ -32,7 +32,7 @@
     "name": "Bicycle Turbine",
     "cost": 2,
     "energy": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Pedal faster."
   },
   {
@@ -41,7 +41,7 @@
     "name": "Rusty Diesel",
     "cost": 3,
     "energy": 3,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Runs on almost anything. Smokes like everything."
   },
   {
@@ -50,7 +50,7 @@
     "name": "Car Battery Bank",
     "cost": 3,
     "energy": 3,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Forty dead batteries make one live one."
   },
   {
@@ -59,7 +59,7 @@
     "name": "Solar Blanket",
     "cost": 3,
     "energy": 3,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Patched with foil and optimism."
   },
   {
@@ -68,7 +68,7 @@
     "name": "Backyard Windmill",
     "cost": 3,
     "energy": 3,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Squeaks in four keys."
   },
   {
@@ -77,7 +77,7 @@
     "name": "Forklift Cell",
     "cost": 4,
     "energy": 3,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Heavy, dependable, worth melting down."
   },
   {
@@ -86,7 +86,7 @@
     "name": "Steam Kettle Rig",
     "cost": 4,
     "energy": 4,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Whistles when it is ready to fight."
   },
   {
@@ -95,7 +95,7 @@
     "name": "Tractor Engine",
     "cost": 4,
     "energy": 4,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Slow to start, impossible to stop."
   },
   {
@@ -104,7 +104,7 @@
     "name": "Arcade Power Block",
     "cost": 4,
     "energy": 4,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Insert coin to continue."
   },
   {
@@ -113,7 +113,7 @@
     "name": "Substation Coil",
     "cost": 5,
     "energy": 5,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Technically still city property."
   },
   {
@@ -122,7 +122,7 @@
     "name": "Jet Starter Unit",
     "cost": 6,
     "energy": 5,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Loud enough to scare the rats."
   },
   {
@@ -131,7 +131,7 @@
     "name": "Microwave Array",
     "cost": 6,
     "energy": 6,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Do not stand in front of it."
   },
   {
@@ -140,7 +140,7 @@
     "name": "Cracked Reactor",
     "cost": 8,
     "energy": 7,
-    "recycle": 3,
+    "recycle": 4,
     "text": "The crack is decorative. Probably."
   },
   {
@@ -148,8 +148,8 @@
     "type": "torso",
     "name": "Oil Drum Chest",
     "cost": 3,
-    "durability": 3,
-    "recycle": 1,
+    "durability": 4,
+    "recycle": 2,
     "text": "Rings like a bell when hit."
   },
   {
@@ -157,8 +157,8 @@
     "type": "torso",
     "name": "Shopping Cart Frame",
     "cost": 2,
-    "durability": 2,
-    "recycle": 1,
+    "durability": 3,
+    "recycle": 2,
     "text": "One wheel still wobbles."
   },
   {
@@ -166,8 +166,8 @@
     "type": "torso",
     "name": "Fridge Hull",
     "cost": 4,
-    "durability": 4,
-    "recycle": 2,
+    "durability": 5,
+    "recycle": 3,
     "text": "Keeps the wiring cool."
   },
   {
@@ -175,8 +175,8 @@
     "type": "torso",
     "name": "Washing Machine Core",
     "cost": 4,
-    "durability": 4,
-    "recycle": 1,
+    "durability": 5,
+    "recycle": 2,
     "text": "Now with a combat spin cycle."
   },
   {
@@ -184,8 +184,8 @@
     "type": "torso",
     "name": "Dumpster Shell",
     "cost": 5,
-    "durability": 5,
-    "recycle": 2,
+    "durability": 6,
+    "recycle": 3,
     "text": "Nobody wants to punch it."
   },
   {
@@ -193,8 +193,8 @@
     "type": "torso",
     "name": "Vending Machine Bulk",
     "cost": 5,
-    "durability": 5,
-    "recycle": 2,
+    "durability": 6,
+    "recycle": 3,
     "text": "Occasionally drops a snack."
   },
   {
@@ -202,8 +202,8 @@
     "type": "torso",
     "name": "Phone Booth Cockpit",
     "cost": 4,
-    "durability": 4,
-    "recycle": 1,
+    "durability": 5,
+    "recycle": 2,
     "text": "Excellent visibility, poor privacy."
   },
   {
@@ -211,8 +211,8 @@
     "type": "torso",
     "name": "Boiler Plate Body",
     "cost": 6,
-    "durability": 6,
-    "recycle": 2,
+    "durability": 7,
+    "recycle": 3,
     "text": "Riveted by someone very angry."
   },
   {
@@ -220,8 +220,8 @@
     "type": "torso",
     "name": "Pickup Cab",
     "cost": 6,
-    "durability": 6,
-    "recycle": 3,
+    "durability": 7,
+    "recycle": 4,
     "text": "The radio only plays country."
   },
   {
@@ -229,8 +229,8 @@
     "type": "torso",
     "name": "Cement Mixer Drum",
     "cost": 6,
-    "durability": 6,
-    "recycle": 2,
+    "durability": 7,
+    "recycle": 3,
     "text": "Rounded, so shots slide off."
   },
   {
@@ -238,8 +238,8 @@
     "type": "torso",
     "name": "School Bus Section",
     "cost": 7,
-    "durability": 7,
-    "recycle": 3,
+    "durability": 8,
+    "recycle": 4,
     "text": "Everyone sit down back there."
   },
   {
@@ -247,8 +247,8 @@
     "type": "torso",
     "name": "Bank Vault Door",
     "cost": 8,
-    "durability": 8,
-    "recycle": 3,
+    "durability": 9,
+    "recycle": 4,
     "text": "The combination is long forgotten."
   },
   {
@@ -256,8 +256,8 @@
     "type": "torso",
     "name": "Bulldozer Chassis",
     "cost": 8,
-    "durability": 8,
-    "recycle": 3,
+    "durability": 9,
+    "recycle": 4,
     "text": "Built to push back."
   },
   {
@@ -265,8 +265,8 @@
     "type": "torso",
     "name": "Submarine Bulkhead",
     "cost": 9,
-    "durability": 9,
-    "recycle": 4,
+    "durability": 10,
+    "recycle": 5,
     "text": "Rated for much worse than this."
   },
   {
@@ -274,8 +274,8 @@
     "type": "torso",
     "name": "Tank Turret Ring",
     "cost": 10,
-    "durability": 10,
-    "recycle": 4,
+    "durability": 11,
+    "recycle": 5,
     "text": "Army surplus, no questions asked."
   },
   {
@@ -283,8 +283,8 @@
     "type": "torso",
     "name": "Locomotive Boiler",
     "cost": 12,
-    "durability": 12,
-    "recycle": 4,
+    "durability": 13,
+    "recycle": 5,
     "text": "Unstoppable, in theory and on rails."
   },
   {
@@ -292,9 +292,9 @@
     "type": "legs",
     "name": "Pogo Springs",
     "cost": 4,
-    "durability": 1,
+    "durability": 2,
     "move": 3,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Moves up to 3 squares. Landing is optional."
   },
   {
@@ -302,9 +302,9 @@
     "type": "legs",
     "name": "Crutch Stilts",
     "cost": 2,
-    "durability": 2,
+    "durability": 3,
     "move": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Better than hopping."
   },
   {
@@ -312,9 +312,9 @@
     "type": "legs",
     "name": "Wheelbarrow Base",
     "cost": 3,
-    "durability": 3,
+    "durability": 4,
     "move": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "One wheel, two handles, no brakes."
   },
   {
@@ -322,9 +322,9 @@
     "type": "legs",
     "name": "Office Chair Casters",
     "cost": 2,
-    "durability": 2,
+    "durability": 3,
     "move": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Ergonomic destruction."
   },
   {
@@ -332,9 +332,9 @@
     "type": "legs",
     "name": "Scaffold Legs",
     "cost": 4,
-    "durability": 4,
+    "durability": 5,
     "move": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Assembly instructions missing."
   },
   {
@@ -342,9 +342,9 @@
     "type": "legs",
     "name": "Motorcycle Forks",
     "cost": 6,
-    "durability": 3,
+    "durability": 4,
     "move": 3,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Moves up to 3 squares. Leans into corners."
   },
   {
@@ -352,9 +352,9 @@
     "type": "legs",
     "name": "Bathtub Treads",
     "cost": 4,
-    "durability": 4,
+    "durability": 5,
     "move": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Claw feet included."
   },
   {
@@ -362,9 +362,9 @@
     "type": "legs",
     "name": "Fire Hydrant Stumps",
     "cost": 5,
-    "durability": 5,
+    "durability": 6,
     "move": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Dogs love it."
   },
   {
@@ -372,9 +372,9 @@
     "type": "legs",
     "name": "Forklift Wheels",
     "cost": 5,
-    "durability": 5,
+    "durability": 6,
     "move": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Beeps in reverse."
   },
   {
@@ -382,9 +382,9 @@
     "type": "legs",
     "name": "Snowmobile Tracks",
     "cost": 7,
-    "durability": 4,
+    "durability": 5,
     "move": 3,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Moves up to 3 squares. Snow not required."
   },
   {
@@ -392,9 +392,9 @@
     "type": "legs",
     "name": "Girder Legs",
     "cost": 6,
-    "durability": 6,
+    "durability": 7,
     "move": 2,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Straight from a condemned bridge."
   },
   {
@@ -402,9 +402,9 @@
     "type": "legs",
     "name": "Hydraulic Jacks",
     "cost": 6,
-    "durability": 6,
+    "durability": 7,
     "move": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Hisses with every step."
   },
   {
@@ -412,9 +412,9 @@
     "type": "legs",
     "name": "Tractor Treads",
     "cost": 7,
-    "durability": 7,
+    "durability": 8,
     "move": 2,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Leaves an impression."
   },
   {
@@ -422,9 +422,9 @@
     "type": "legs",
     "name": "Rally Suspension",
     "cost": 9,
-    "durability": 6,
+    "durability": 7,
     "move": 3,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Moves up to 3 squares. Built for bad roads."
   },
   {
@@ -432,9 +432,9 @@
     "type": "legs",
     "name": "Excavator Tracks",
     "cost": 8,
-    "durability": 8,
+    "durability": 9,
     "move": 2,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Slow is smooth."
   },
   {
@@ -442,9 +442,9 @@
     "type": "legs",
     "name": "Crane Outriggers",
     "cost": 10,
-    "durability": 10,
+    "durability": 11,
     "move": 2,
-    "recycle": 4,
+    "recycle": 5,
     "text": "Planted like a building."
   },
   {
@@ -454,10 +454,11 @@
     "cost": 2,
     "energyCost": 1,
     "dice": 1,
+    "die": 6,
     "pattern": "line",
     "minRange": 1,
     "range": 4,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Pneumatic and problematic."
   },
   {
@@ -467,10 +468,11 @@
     "cost": 2,
     "energyCost": 1,
     "dice": 1,
+    "die": 6,
     "pattern": "arc",
     "minRange": 2,
     "range": 5,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Starch reality."
   },
   {
@@ -480,10 +482,11 @@
     "cost": 2,
     "energyCost": 1,
     "dice": 1,
+    "die": 6,
     "pattern": "radius",
     "minRange": 1,
     "range": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Swings both ways."
   },
   {
@@ -493,10 +496,11 @@
     "cost": 3,
     "energyCost": 1,
     "dice": 1,
+    "die": 6,
     "pattern": "arc",
     "minRange": 2,
     "range": 6,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Light fuse, retreat quickly."
   },
   {
@@ -506,10 +510,11 @@
     "cost": 3,
     "energyCost": 1,
     "dice": 1,
+    "die": 6,
     "pattern": "radius",
     "minRange": 1,
     "range": 4,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Returns to sender."
   },
   {
@@ -518,11 +523,12 @@
     "name": "Rivet Repeater",
     "cost": 3,
     "energyCost": 1,
-    "dice": 1,
+    "dice": 2,
+    "die": 4,
     "pattern": "line",
     "minRange": 1,
     "range": 6,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Fastens things to other things."
   },
   {
@@ -531,11 +537,12 @@
     "name": "Buzzsaw Arm",
     "cost": 3,
     "energyCost": 1,
-    "dice": 2,
+    "dice": 3,
+    "die": 4,
     "pattern": "radius",
     "minRange": 1,
     "range": 1,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Personal space enforcer."
   },
   {
@@ -545,10 +552,11 @@
     "cost": 4,
     "energyCost": 2,
     "dice": 2,
+    "die": 6,
     "pattern": "radius",
     "minRange": 1,
     "range": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Mind the backswing."
   },
   {
@@ -557,11 +565,12 @@
     "name": "Harpoon Winch",
     "cost": 4,
     "energyCost": 2,
-    "dice": 2,
+    "dice": 1,
+    "die": 12,
     "pattern": "line",
     "minRange": 1,
     "range": 5,
-    "recycle": 2,
+    "recycle": 3,
     "text": "There she blows."
   },
   {
@@ -570,11 +579,12 @@
     "name": "Leaf Blower Torch",
     "cost": 4,
     "energyCost": 2,
-    "dice": 2,
+    "dice": 3,
+    "die": 4,
     "pattern": "radius",
     "minRange": 1,
     "range": 2,
-    "recycle": 1,
+    "recycle": 2,
     "text": "Autumn is cancelled."
   },
   {
@@ -584,10 +594,11 @@
     "cost": 4,
     "energyCost": 2,
     "dice": 2,
+    "die": 6,
     "pattern": "line",
     "minRange": 1,
     "range": 6,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Frisbee rules do not apply."
   },
   {
@@ -597,10 +608,11 @@
     "cost": 5,
     "energyCost": 2,
     "dice": 2,
+    "die": 6,
     "pattern": "arc",
     "minRange": 3,
     "range": 6,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Available in rust and more rust."
   },
   {
@@ -610,10 +622,11 @@
     "cost": 5,
     "energyCost": 2,
     "dice": 2,
+    "die": 6,
     "pattern": "radius",
     "minRange": 1,
     "range": 3,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Do not look directly at it."
   },
   {
@@ -622,11 +635,12 @@
     "name": "Shotgun Exhaust",
     "cost": 5,
     "energyCost": 2,
-    "dice": 3,
+    "dice": 4,
+    "die": 4,
     "pattern": "line",
     "minRange": 1,
     "range": 2,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Backfires on purpose."
   },
   {
@@ -635,11 +649,12 @@
     "name": "Bowling Ball Catapult",
     "cost": 6,
     "energyCost": 3,
-    "dice": 3,
+    "dice": 2,
+    "die": 10,
     "pattern": "arc",
     "minRange": 3,
     "range": 6,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Always picks up the spare."
   },
   {
@@ -648,11 +663,12 @@
     "name": "Wrecking Ball",
     "cost": 6,
     "energyCost": 3,
-    "dice": 4,
+    "dice": 2,
+    "die": 12,
     "pattern": "radius",
     "minRange": 1,
     "range": 1,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Subtle."
   },
   {
@@ -661,11 +677,12 @@
     "name": "Railroad Spike Driver",
     "cost": 6,
     "energyCost": 3,
-    "dice": 3,
+    "dice": 2,
+    "die": 10,
     "pattern": "line",
     "minRange": 1,
     "range": 6,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Ends of the line."
   },
   {
@@ -674,11 +691,12 @@
     "name": "Tesla Fence",
     "cost": 6,
     "energyCost": 3,
-    "dice": 3,
+    "dice": 4,
+    "die": 4,
     "pattern": "radius",
     "minRange": 1,
     "range": 3,
-    "recycle": 2,
+    "recycle": 3,
     "text": "Please do not touch."
   },
   {
@@ -687,11 +705,12 @@
     "name": "Engine Block Trebuchet",
     "cost": 7,
     "energyCost": 3,
-    "dice": 3,
+    "dice": 2,
+    "die": 10,
     "pattern": "arc",
     "minRange": 3,
     "range": 7,
-    "recycle": 3,
+    "recycle": 4,
     "text": "V8, airborne."
   },
   {
@@ -701,10 +720,11 @@
     "cost": 8,
     "energyCost": 3,
     "dice": 3,
+    "die": 6,
     "pattern": "line",
     "minRange": 1,
     "range": 8,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Everything is ammunition."
   },
   {
@@ -714,10 +734,11 @@
     "cost": 7,
     "energyCost": 3,
     "dice": 4,
+    "die": 6,
     "pattern": "radius",
     "minRange": 1,
     "range": 2,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Cuts steel, and conversations."
   },
   {
@@ -726,11 +747,12 @@
     "name": "Howitzer Pipe",
     "cost": 9,
     "energyCost": 4,
-    "dice": 4,
+    "dice": 2,
+    "die": 12,
     "pattern": "arc",
     "minRange": 4,
     "range": 8,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Municipal plumbing, repurposed."
   },
   {
@@ -739,11 +761,12 @@
     "name": "Junk Gatling",
     "cost": 9,
     "energyCost": 4,
-    "dice": 4,
+    "dice": 6,
+    "die": 4,
     "pattern": "line",
     "minRange": 1,
     "range": 6,
-    "recycle": 3,
+    "recycle": 4,
     "text": "Fires whatever you feed it."
   },
   {
@@ -753,10 +776,11 @@
     "cost": 10,
     "energyCost": 4,
     "dice": 4,
+    "die": 6,
     "pattern": "line",
     "minRange": 1,
     "range": 8,
-    "recycle": 4,
+    "recycle": 5,
     "text": "Tans at any distance."
   },
   {
@@ -765,7 +789,7 @@
     "name": "Lucky Haul",
     "scrapCost": 0,
     "energyCost": 1,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "gainScrap",
@@ -780,7 +804,7 @@
     "name": "Yard Sale",
     "scrapCost": 0,
     "energyCost": 2,
-    "recycle": 2,
+    "recycle": 3,
     "effects": [
       {
         "type": "gainScrap",
@@ -795,7 +819,7 @@
     "name": "Power Surge",
     "scrapCost": 0,
     "energyCost": 0,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "gainEnergy",
@@ -810,7 +834,7 @@
     "name": "Jumper Cables",
     "scrapCost": 2,
     "energyCost": 0,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "gainEnergy",
@@ -825,7 +849,7 @@
     "name": "Falling Crane",
     "scrapCost": 2,
     "energyCost": 2,
-    "recycle": 2,
+    "recycle": 3,
     "effects": [
       {
         "type": "damage",
@@ -840,7 +864,7 @@
     "name": "Loose Wiring",
     "scrapCost": 1,
     "energyCost": 1,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "damage",
@@ -855,7 +879,7 @@
     "name": "Duct Tape",
     "scrapCost": 1,
     "energyCost": 0,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "repair",
@@ -870,7 +894,7 @@
     "name": "Night Shift Mechanic",
     "scrapCost": 3,
     "energyCost": 1,
-    "recycle": 2,
+    "recycle": 3,
     "effects": [
       {
         "type": "repair",
@@ -885,14 +909,14 @@
     "name": "Nitro Boost",
     "scrapCost": 1,
     "energyCost": 0,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "extraMove",
         "amount": 2
       }
     ],
-    "text": "Your units move up to 2 extra squares per move this round."
+    "text": "Your units move 2 extra squares for each energy spent on moving this round."
   },
   {
     "id": "event-overclock",
@@ -900,7 +924,7 @@
     "name": "Overclock",
     "scrapCost": 1,
     "energyCost": 1,
-    "recycle": 2,
+    "recycle": 3,
     "effects": [
       {
         "type": "extraDice",
@@ -915,7 +939,7 @@
     "name": "Magnet Storm",
     "scrapCost": 1,
     "energyCost": 1,
-    "recycle": 2,
+    "recycle": 3,
     "effects": [
       {
         "type": "disable",
@@ -930,7 +954,7 @@
     "name": "Midnight Raid",
     "scrapCost": 0,
     "energyCost": 1,
-    "recycle": 1,
+    "recycle": 2,
     "effects": [
       {
         "type": "stealScrap",
@@ -947,112 +971,112 @@
     "id": "scrap-bent-bicycle",
     "type": "scrap",
     "name": "Bent Bicycle",
-    "recycle": 3,
+    "recycle": 4,
     "text": "Recycle it for parts."
   },
   {
     "id": "scrap-bucket-of-bolts",
     "type": "scrap",
     "name": "Bucket of Bolts",
-    "recycle": 3,
+    "recycle": 4,
     "text": "Mostly bolts."
   },
   {
     "id": "scrap-tangled-rebar",
     "type": "scrap",
     "name": "Tangled Rebar",
-    "recycle": 3,
+    "recycle": 4,
     "text": "A very stubborn knot."
   },
   {
     "id": "scrap-dented-hubcaps",
     "type": "scrap",
     "name": "Dented Hubcaps",
-    "recycle": 3,
+    "recycle": 4,
     "text": "A matching set of none."
   },
   {
     "id": "scrap-copper-pipes",
     "type": "scrap",
     "name": "Copper Pipes",
-    "recycle": 3,
+    "recycle": 4,
     "text": "Shiny under the green."
   },
   {
     "id": "scrap-broken-toaster",
     "type": "scrap",
     "name": "Broken Toaster",
-    "recycle": 3,
+    "recycle": 4,
     "text": "Crumbs included."
   },
   {
     "id": "scrap-filing-cabinet",
     "type": "scrap",
     "name": "Filing Cabinet",
-    "recycle": 4,
+    "recycle": 5,
     "text": "Top drawer is jammed."
   },
   {
     "id": "scrap-rusted-anchor",
     "type": "scrap",
     "name": "Rusted Anchor",
-    "recycle": 4,
+    "recycle": 5,
     "text": "A long way from the sea."
   },
   {
     "id": "scrap-radiator-stack",
     "type": "scrap",
     "name": "Radiator Stack",
-    "recycle": 4,
+    "recycle": 5,
     "text": "Warm memories."
   },
   {
     "id": "scrap-cast-iron-stove",
     "type": "scrap",
     "name": "Cast Iron Stove",
-    "recycle": 4,
+    "recycle": 5,
     "text": "It took three workers to lift."
   },
   {
     "id": "scrap-old-transmission",
     "type": "scrap",
     "name": "Old Transmission",
-    "recycle": 4,
+    "recycle": 5,
     "text": "Stuck in second."
   },
   {
     "id": "scrap-street-lamp",
     "type": "scrap",
     "name": "Street Lamp",
-    "recycle": 5,
+    "recycle": 6,
     "text": "Flickers when nobody is watching."
   },
   {
     "id": "scrap-aluminum-siding",
     "type": "scrap",
     "name": "Aluminum Siding",
-    "recycle": 5,
+    "recycle": 6,
     "text": "Peeled off in one satisfying sheet."
   },
   {
     "id": "scrap-elevator-motor",
     "type": "scrap",
     "name": "Elevator Motor",
-    "recycle": 5,
+    "recycle": 6,
     "text": "Going down."
   },
   {
     "id": "scrap-church-bell",
     "type": "scrap",
     "name": "Church Bell",
-    "recycle": 6,
+    "recycle": 7,
     "text": "Cracked, but still worth plenty."
   },
   {
     "id": "scrap-safe-full-of-spoons",
     "type": "scrap",
     "name": "Safe Full of Spoons",
-    "recycle": 6,
+    "recycle": 7,
     "text": "Somebody loved these spoons."
   }
 ]

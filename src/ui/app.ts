@@ -1,12 +1,15 @@
 import { chooseAction } from '../ai/ai'
 import { cardOf, getCard } from '../engine/cards'
-import { BOARD, EXPANSION, GARAGE_DEPTH, MAX_HAND, MELEE_COST, MELEE_DAMAGE, MOVE_COST } from '../engine/constants'
-import { sectionRect } from '../engine/board'
-import { applyAction, freeBays, legalActions, scrapperDurability, sectionSpec } from '../engine/rules'
+import { BOARD, CHEAT, EXPANSION, GARAGE_DEPTH, MAX_HAND, MELEE_COST, MELEE_DAMAGE, MOVE_COST } from '../engine/constants'
+import { sectionRect, movePath, moves } from '../engine/board'
+import { applyAction, attackArea, cheat, freeBays, getMount, legalActions, scrapperDurability, sectionSpec, targetName } from '../engine/rules'
 import { income, newGame } from '../engine/setup'
-import type { Action, EventTarget, GameState, Mount, MountRef, Scrapper, SectionId, Target, UnitRef } from '../engine/types'
-import { banner, clearEffects, gain, pulse } from './effects'
-import { ENERGY, SCRAP, cost, esc, name, plain, stats, weaponLine } from './describe'
+import type { Action, EventTarget, GameState, Mount, MountRef, Scrapper, SectionId, Target, UnitRef, LogEntry, Pos } from '../engine/types'
+import { layGround } from './ground'
+import { heapArt } from './heap'
+import { mechArt, workerArt } from './robots'
+import { banner, clearEffects, gain, pulse, showAttack, showDig } from './effects'
+import { ENERGY, SCRAP, cost, esc, name, patternPicture, plain, stats, weaponLine, damageDice } from './describe'
 
 const YOU = 0, CPU = 1
 const NAMES = ['You', 'Computer']
@@ -25,6 +28,12 @@ let dialog: 'build' | 'new' | 'help' | null = null
 let build = { torso: 'stock-torso', legs: 'stock-legs', bay: 0 }
 /** The computer waits until this time, so a round banner can be read. */
 let pauseUntil = 0
+/** The squares a unit is moving through, for the next render to animate. */
+let route: { unit: string; path: Pos[] } | null = null
+/** True while an attack or a dig is being shown. The page ignores input until it has happened. */
+let striking = false
+/** A scrapper you clicked to look at without selecting it, such as an enemy. */
+let inspect: { player: number; bay: number } | null = null
 let fast = false
 let resultSeen = false
 let timer = 0
@@ -67,13 +76,49 @@ function optionsFor(): Map<string, Action> {
   return out
 }
 
-function act(a: Action) {
-  const before = s
+/** What an action does as an attack: its dice and damage. Null if it is not one. */
+function strikeOf(a: Action, after: GameState): { caption: string; dice: number[]; die: number; damage: number } | null {
+  const who = s.current === YOU ? 'You' : 'The computer', whose = s.current === YOU ? "the computer's" : 'your'
+  if (a.type === 'attack') {
+    const { dice = [], die = 6 } = after.log.slice(s.log.length).find(l => l.dice) ?? {}
+    const m = getMount(s.players[s.current], a.source)
+    const how = a.melee || !m ? 'with a physical hit' : `with ${getCard(m.card).name} (${dice.length}d${die})`
+    return { caption: `${who} attacked ${whose} ${targetName(a.target)} ${how}`, dice, die, damage: a.melee ? MELEE_DAMAGE : dice.reduce((x, y) => x + y, 0) }
+  }
+  if (a.type === 'event' && a.target && a.target.kind !== 'heap' && a.target.kind !== 'mount') {
+    const hit = cardOf(a.card, 'event').effects.find(e => e.type === 'damage')
+    if (hit?.type === 'damage') return { caption: `${who} played ${getCard(a.card).name} on ${whose} ${targetName(a.target)}`, dice: [], die: 6, damage: hit.amount }
+  }
+  return null
+}
+
+async function act(a: Action) {
+  if (striking) return
+  const before = s, after = applyAction(s, a)
   const card = 'card' in a ? root.querySelector(`[data-card="${a.card}"]`)?.getBoundingClientRect() : undefined
-  s = applyAction(s, a)
+  if (a.type === 'dig') {
+    striking = root.inert = true
+    peek()
+    await showDig(root.querySelector(`[data-unit="${s.current}:worker:${a.worker}"]`), root.querySelector(`[data-key="heap:${a.heap}"]`), fast ? 420 : 900)
+    striking = root.inert = false
+  }
+  const strike = strikeOf(a, after)
+  if (strike) {
+    const hold = fast ? 900 : 2200
+    striking = root.inert = true
+    peek()
+    await showAttack(strike.caption, strike.dice, strike.die, strike.damage, `p${s.current}`, fast ? 500 : 1300, hold)
+    // Let the last hit be seen before the result covers it.
+    if (after.phase === 'over') await new Promise(done => setTimeout(done, hold))
+    striking = root.inert = false
+    pauseUntil = performance.now() + hold
+  }
+  if (a.type === 'move') route = { unit: `${s.current}:${a.unit.kind}:${a.unit.kind === 'worker' ? a.unit.id : a.unit.bay}`, path: movePath(s, s.current, a.unit, a.to) }
+  s = after
   // Keep a unit selected while it is still useful, so moving again takes one click.
   if (a.type !== 'move' && a.type !== 'dig') sel = null
   if (a.type === 'pass' || s.phase === 'over') sel = null
+  if (inspect && !s.players[inspect.player].scrappers.some(c => c.bay === inspect!.bay)) inspect = null
   dialog = null
   render()
   flash(before)
@@ -91,6 +136,7 @@ function schedule() {
 function start_(seed: number) {
   s = newGame(seed)
   sel = null
+  inspect = null
   dialog = null
   resultSeen = false
   history.replaceState(null, '', `?seed=${seed}`)
@@ -107,8 +153,6 @@ const pick = (key: string) => (options.has(key) ? ' can' : '')
 const bar = (left: number, full: number) =>
   `<span class="bar" title="${left} of ${full} durability left"><i style="width:${(100 * left) / full}%"></i><b>${left}/${full}</b></span>`
 
-const mechArt = (armed: boolean) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 27h6v9h-8v-4zM23 27h6l2 5v4h-8z" class="dark"/><rect x="8" y="9" width="24" height="19" rx="4"/><rect x="13" y="13" width="14" height="5" rx="2" class="eye"/><path d="M3 13h5v12H3zM32 13h5v12h-5z" class="dark"/>${armed ? '<path d="M28 2h4v14h-4zM26 14h8v5h-8z" class="gun"/>' : ''}</svg>`
-const bot = `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="5" width="12" height="9" rx="3"/><rect x="7" y="8" width="6" height="2.5" rx="1" class="eye"/><circle cx="7" cy="16" r="2" class="dark"/><circle cx="13" cy="16" r="2" class="dark"/></svg>`
 
 const area = (x: number, y: number, w: number, h = w) =>
   `style="grid-area:${y + GARAGE_DEPTH + 1}/${x + 2}/span ${h}/span ${w}"`
@@ -118,37 +162,52 @@ function scrapperTitle(c: Scrapper): string {
 }
 const mountNote = (m: Mount) => (m.disabledUntil >= s.round ? ' - disabled' : m.fired ? ' - already fired' : '')
 
+/** A label for an enemy garage section that can be hit now: by what is selected, or by any weapon if nothing is. */
+function inSights(player: number, id: SectionId): string {
+  const a = options.get(`${player}:section:${id}`)
+  if (a?.type === 'attack') {
+    const m = a.melee ? null : getMount(s.players[YOU], a.source)
+    return `<span class="sights">◎ In range<b>${m ? damageDice(cardOf(m.card, 'weapon')) : MELEE_DAMAGE} damage</b></span>`
+  }
+  if (a?.type === 'event') return '<span class="sights">◎ Target</span>'
+  if (sel || player === YOU) return ''
+  const by = new Set(legal.flatMap(x => x.type === 'attack' && !x.melee && x.target.kind === 'section' && x.target.id === id
+    ? [x.source.kind === 'scrapper' ? `Scrapper ${x.source.bay}` : 'garage weapon'] : []))
+  return by.size ? `<span class="sights ready">◎ In range<b>${[...by].join(', ')}</b></span>` : ''
+}
+
 function section(player: number, id: SectionId): string {
   const r = sectionRect(player, id), at = area(r.x, r.y, r.w, r.h)
   const p = s.players[player], sec = p.sections.find(x => x.id === id)
   if (!sec) {
     if (id !== 'main' && options.has(`expand:${id}`) && player === YOU)
       return `<button class="lot can" ${at} data-key="expand:${id}">Expand here</button>`
-    return `<div class="lot" ${at}>${id === 'main' ? 'Destroyed' : 'Empty lot'}</div>`
+    return `<div class="lot" ${at}>${s.players[player].lost.includes(id) ? 'Destroyed' : 'Empty lot'}</div>`
   }
   const spec = sectionSpec(id), key = `${player}:section:${id}`
   const slots = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('')
   const gens = slots(spec.generatorSlots, i => {
     const g = sec.generators[i]
-    return g ? `<span class="chip gen" data-energy="${cardOf(g, 'generator').energy}" title="${name(g)}: +${cardOf(g, 'generator').energy} energy each round">⚡${cardOf(g, 'generator').energy}</span>` : '<span class="chip none" title="Empty generator slot">⚡</span>'
+    return g ? `<span class="chip gen" data-energy="${cardOf(g, 'generator').energy}" data-peek-card="${g}" aria-label="${name(g)}: +${cardOf(g, 'generator').energy} energy each round">⚡${cardOf(g, 'generator').energy}</span>` : '<span class="chip none" title="Empty generator slot">⚡</span>'
   })
   const guns = slots(spec.weaponSlots, i => {
     const m = sec.weapons[i]
     if (!m) return '<span class="chip none" title="Empty weapon slot">weapon</span>'
     const ref: MountRef = { kind: 'section', id, slot: i }, k = mountKey(player, ref)
     const on = sel?.kind === 'mount' && player === YOU && mountKey(YOU, sel.mount) === k
-    return `<button class="chip gun${m.fired || m.disabledUntil >= s.round ? ' used' : ''}${pick(k)}${on ? ' on' : ''}" data-key="${k}" data-mount="${player}:${id}:${i}" title="${plain(weaponLine(m.card)) + mountNote(m)}">${name(m.card)}</button>`
+    return `<button class="chip gun${m.fired || m.disabledUntil >= s.round ? ' used' : ''}${pick(k)}${on ? ' on' : ''}" data-key="${k}" data-mount="${player}:${id}:${i}" ${on ? '' : `data-peek-card="${m.card}" data-note="${mountNote(m).replace(' - ', '')}"`} aria-label="${plain(weaponLine(m.card)) + mountNote(m)}">${name(m.card)}</button>`
   })
   const bays = (id === 'main' ? [1, 2] : id === 'left' ? [3] : [4]).map(b => {
     const c = p.scrappers.find(x => x.bay === b)
     if (!c) return `<span class="chip none" title="Empty scrapper bay ${b}">bay ${b}</span>`
-    if (c.pos) return `<span class="chip out" title="${scrapperTitle(c)}">${b} is out</span>`
+    if (c.pos) return `<span class="chip out" data-peek="${player}:${b}">${b} is out</span>`
     const k = targetKey(player, { kind: 'scrapper', bay: b })
-    return `<button class="chip parked${pick(k)}${isSelected(player, { kind: 'scrapper', bay: b })}" data-key="${k}" data-unit="${k}" title="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${b}</button>`
+    return `<button class="chip parked${pick(k)}${isSelected(player, { kind: 'scrapper', bay: b })}" data-key="${k}" data-unit="${k}" data-peek="${player}:${b}" aria-label="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${b}</button>`
   }).join('')
-  return `<div class="garage p${player}${pick(key)}" ${at} data-key="${key}" ${options.has(key) ? `role="button" tabindex="0" aria-label="${NAMES[player]}: ${id} section"` : ''}>
+  const sights = inSights(player, id)
+  return `<div class="garage p${player}${pick(key)}${sights ? ' sighted' : ''}" ${at} data-key="${key}" ${options.has(key) ? `role="button" tabindex="0" aria-label="${NAMES[player]}: ${id} section"` : ''}>
     ${bar(spec.durability - sec.damage, spec.durability)}
-    <div class="row">${gens}</div><div class="row">${guns}</div><div class="row">${bays}</div></div>`
+    <div class="row">${gens}</div><div class="row">${guns}</div><div class="row">${bays}</div>${sights}</div>`
 }
 
 function isSelected(player: number, u: UnitRef): string {
@@ -156,34 +215,81 @@ function isSelected(player: number, u: UnitRef): string {
 }
 
 function board(): string {
-  let h = ''
-  for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++) h += `<i class="cell${(x + y) % 2 ? ' odd' : ''}" ${area(x, y, 1)}></i>`
+  let h = `<i class="ground" ${area(0, 0, BOARD)}></i>`
+  for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++) h += `<i class="cell" ${area(x, y, 1)}></i>`
   // Slides between the two garages as the turn changes.
   if (s.phase !== 'over') h += `<div class="turn p${s.current}" data-unit="turn">${s.current === YOU ? 'Your turn' : "Computer's turn"}</div>`
   for (const player of [CPU, YOU]) for (const id of ['left', 'main', 'right'] as const) h += section(player, id)
   s.heaps.forEach((p, i) => {
-    h += `<button class="heap${pick(`heap:${i}`)}" ${area(p.x, p.y, 2)} data-key="heap:${i}" title="Scrap heap ${i + 1}, ${p.cards.length} cards"><b>${p.cards.length}</b><small>heap ${i + 1}</small></button>`
+    h += `<button class="heap${pick(`heap:${i}`)}" ${area(p.x, p.y, 2)} data-key="heap:${i}" title="Scrap heap ${i + 1}, ${p.cards.length} cards">${heapArt(i, p.cards.length)}<span><b>${p.cards.length}</b> <small>heap ${i + 1}</small></span></button>`
   })
   s.players.forEach((p, player) => {
     for (const w of p.workers) if (w.pos) {
       const u: UnitRef = { kind: 'worker', id: w.id }, k = targetKey(player, u)
-      h += `<button class="unit worker p${player}${pick(k)}${isSelected(player, u)}" ${area(w.pos.x, w.pos.y, 1)} data-key="${k}" data-unit="${k}" title="${NAMES[player]}: Worker ${w.id + 1}">${bot}</button>`
+      h += `<button class="unit worker p${player}${pick(k)}${isSelected(player, u)}" ${area(w.pos.x, w.pos.y, 1)} data-key="${k}" data-unit="${k}" title="${NAMES[player]}: Worker ${w.id + 1}">${workerArt}</button>`
     }
     for (const c of p.scrappers) if (c.pos) {
       const u: UnitRef = { kind: 'scrapper', bay: c.bay }, k = targetKey(player, u), full = scrapperDurability(c)
-      h += `<button class="unit scrapper p${player}${pick(k)}${isSelected(player, u)}${c.attacked ? ' used' : ''}" ${area(c.pos.x, c.pos.y, 2)} data-key="${k}" data-unit="${k}" title="${scrapperTitle(c)}">${mechArt(!!c.weapon)}<em>${c.bay}</em>${bar(full - c.damage, full)}</button>`
+      h += `<button class="unit scrapper p${player}${pick(k)}${isSelected(player, u)}${c.attacked ? ' used' : ''}" ${area(c.pos.x, c.pos.y, 2)} data-key="${k}" data-unit="${k}" data-peek="${player}:${c.bay}" aria-label="${scrapperTitle(c)}">${mechArt(!!c.weapon)}${c.weapon ? `<span class="damage">${damageDice(cardOf(c.weapon.card, 'weapon'))}</span>` : ''}<em>${c.bay}</em>${bar(full - c.damage, full)}</button>`
     }
   })
+  if (s.current === YOU && s.phase === 'action') {
+    const aim = sel?.kind === 'mount' ? attackArea(s, sel.mount, false)
+      : sel?.kind === 'unit' && sel.unit.kind === 'scrapper' ? attackArea(s, sel.unit, sel.melee) : []
+    for (const p of aim) h += `<i class="aim" ${area(p.x, p.y, 1)}></i>`
+  }
   const big = sel?.kind === 'unit' && sel.unit.kind === 'scrapper'
+  const costs = new Map(sel?.kind === 'unit' ? moves(s, YOU, sel.unit).map(m => [`to:${m.to.x},${m.to.y}`, m.cost]) : [])
   for (const [k, a] of options) if (a.type === 'move')
-    h += `<button class="to${big ? ' big' : ''}" ${area(a.to.x, a.to.y, big ? 2 : 1)} data-key="${k}" aria-label="Move to column ${a.to.x + 1}, row ${a.to.y + 1}"><i></i></button>`
+    h += `<button class="to${big ? ' big' : ''}" ${area(a.to.x, a.to.y, big ? 2 : 1)} data-key="${k}" aria-label="Move to column ${a.to.x + 1}, row ${a.to.y + 1} for ${costs.get(k)} energy"><i>${costs.get(k)}</i></button>`
   return `<div class="board">${h}</div>`
 }
 
-function cardTile(id: string, attrs: string, extra = ''): string {
+function cardTile(id: string, attrs: string, extra = '', tag = 'button'): string {
   const c = getCard(id)
-  return `<button class="card ${c.type}${extra}" ${attrs}><span class="top"><small>${c.type}</small><span>${cost(c)}</span></span>
-    <strong>${esc(c.name)}</strong><span class="stats">${stats(c)}</span><span class="text" title="${esc(c.text)}">${esc(c.text)}</span><small class="rec">Recycle ${c.recycle}${SCRAP}</small></button>`
+  return `<${tag} class="card ${c.type}${extra}" ${attrs}><span class="top"><small>${c.type}</small><span>${cost(c)}</span></span>
+    <strong>${esc(c.name)}</strong><span class="stats">${c.type === 'weapon' ? `${damageDice(c)}, ${c.energyCost}${ENERGY} to fire</span>${patternPicture(c)}` : `${stats(c)}</span>`}<span class="text" title="${esc(c.text)}">${esc(c.text)}</span><small class="rec">Recycle ${c.recycle}${SCRAP}</small></${tag}>`
+}
+
+/** A scrapper's durability and the cards it is built from. */
+function parts(player: number, c: Scrapper, button = ''): string {
+  const full = scrapperDurability(c)
+  return `<header><h2>${player === YOU ? 'Your' : "Computer's"} Scrapper ${c.bay}</h2>${button}</header>
+    ${bar(full - c.damage, full)}
+    <div class="hand">${[c.torso, c.legs, ...(c.weapon ? [c.weapon.card] : [])].map(id => cardTile(id, '', '', 'div')).join('')}${c.weapon ? '' : '<p>No weapon attached.</p>'}</div>`
+}
+
+/** The scrapper whose cards are in the side panel. */
+const shown = () => (sel?.kind === 'unit' && sel.unit.kind === 'scrapper' ? { player: YOU, bay: sel.unit.bay } : inspect)
+
+const popup = document.createElement('div')
+popup.hidden = true
+let pointer: { x: number; y: number } | null = null
+/** Shows the cards of the scrapper, generator or garage weapon under the mouse next to it, or hides them if there is none. */
+function peek() {
+  // Looks through the move dots that can lie on top of a scrapper.
+  const e = pointer && !dialog && !striking ? document.elementsFromPoint(pointer.x, pointer.y).find((x): x is HTMLElement => x instanceof HTMLElement && !!(x.dataset.peek || x.dataset.peekCard)) : null
+  const [player, bay] = (e?.dataset.peek ?? '').split(':').map(Number)
+  // One in the side panel needs no popup, which would only cover its targets and moves.
+  const panel = shown(), inPanel = panel?.player === player && panel.bay === bay
+  const c = e && !inPanel && s.players[player].scrappers.find(x => x.bay === bay)
+  const card = e?.dataset.peekCard
+  popup.hidden = !c && !card
+  if (!e || popup.hidden) return
+  popup.className = `parts popup p${player}`
+  popup.innerHTML = c ? parts(player, c) : `<div class="hand">${cardTile(card!, '', '', 'div')}${e.dataset.note ? `<p>This weapon is ${e.dataset.note}.</p>` : ''}</div>`
+  const at = e.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = popup, gap = 10
+  const x = at.right + gap + w <= innerWidth ? at.right + gap : at.left - gap - w
+  popup.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`
+  popup.style.top = `${Math.max(4, Math.min(at.top + at.height / 2 - h / 2, innerHeight - h - 4))}px`
+}
+
+/** The cards that make up the scrapper being looked at, or nothing. */
+function partsPanel(): string {
+  const look = shown()
+  const c = look && s.players[look.player].scrappers.find(x => x.bay === look.bay)
+  if (!look || !c) return ''
+  return `<section class="parts p${look.player}">${parts(look.player, c, '<button data-do="close-parts">Close</button>')}</section>`
 }
 
 /** What a card in hand can be used for now, besides recycle. */
@@ -201,6 +307,17 @@ function handCard(id: string): string {
   return `<div class="held${on ? ' open' : ''}">${cardTile(id, `data-card="${id}"`, on ? ' on' : '')}<div class="card-actions">${use}<button data-hand="recycle:${id}" ${mine ? '' : 'disabled'}>Recycle +${c.recycle}${SCRAP}</button></div></div>`
 }
 
+/** Why a weapon that has no legal target cannot fire. */
+function whyNoShot(m: Mount, from: string): string {
+  const w = cardOf(m.card, 'weapon'), { energy } = s.players[YOU]
+  if (m.disabledUntil >= s.round) return 'It is disabled.'
+  if (m.fired) return 'It has already fired this round.'
+  if (energy < w.energyCost) return `Not enough energy: it needs ${w.energyCost}${ENERGY} and you have ${energy}${ENERGY}.`
+  return w.pattern === 'line'
+    ? `No enemy in its line of fire. It shoots straight out from ${from}, up to ${w.range} squares, and heaps or units block it.`
+    : `No enemy in range. It reaches ${w.minRange > 1 ? `${w.minRange} to ${w.range}` : `up to ${w.range}`} squares from ${from}.`
+}
+
 /** What the current selection can do, or why it can do nothing. */
 function hint(): string {
   const p = s.players[YOU]
@@ -211,20 +328,20 @@ function hint(): string {
   if (sel.kind === 'stock-generator') return options.size ? 'Choose a garage section with an open generator slot.' : `You need 3${SCRAP} and an open generator slot.`
   if (sel.kind === 'mount') {
     const m = p.sections.find(x => sel?.kind === 'mount' && sel.mount.kind === 'section' && x.id === sel.mount.id)!.weapons[(sel.mount as { slot: number }).slot]
-    return `${weaponLine(m.card)}${mountNote(m)}. ${options.size ? 'Choose a highlighted target.' : 'It has no target it can fire at now.'}`
+    return `${weaponLine(m.card)}. ${options.size ? 'Choose a highlighted target.' : `<b>${whyNoShot(m, 'this garage section')}</b>`}`
   }
   if (sel.kind === 'unit') {
     if (sel.unit.kind === 'worker') {
       if (p.energy < MOVE_COST) return 'You have no energy left for this worker.'
       if (p.hand.length >= MAX_HAND) return `Your hand is full (${MAX_HAND} cards). Use or recycle a card before digging.`
-      return [...options.values()].some(a => a.type === 'dig') ? 'Click a highlighted heap to dig in it, or a square to move.' : p.workers.find(w => sel?.kind === 'unit' && sel.unit.kind === 'worker' && w.id === sel.unit.id)!.dug.length
-          ? 'This worker has dug in every heap it is touching. It can move to a different heap and dig there this round.' : 'Choose a square. Workers next to a heap can dig in it.'
+      return [...options.values()].some(a => a.type === 'dig') ? 'Click a highlighted heap to dig in it, or a square to move. Numbers show the energy each move costs.' : p.workers.find(w => sel?.kind === 'unit' && sel.unit.kind === 'worker' && w.id === sel.unit.id)!.dug.length
+          ? 'This worker has dug in every heap it is touching. It can move to a different heap and dig there this round.' : 'Choose a square; the number is the energy it costs. Workers next to a heap can dig in it.'
     }
     const { bay } = sel.unit, c = p.scrappers.find(x => x.bay === bay)!
     const attack = [...options.values()].some(a => a.type === 'attack')
-    const does = attack ? 'Choose a highlighted enemy to attack, or a dot to move.'
-      : c.attacked ? 'It has already attacked this round.' + (options.size ? ' Choose a dot to move.' : '')
-      : options.size ? 'No enemy in reach. Choose a dot to move.' : 'It cannot move or attack now.'
+    const does = attack ? 'Choose a highlighted enemy to attack, or a dot to move. Each dot shows its energy cost.'
+      : c.attacked ? 'It has already attacked this round.' + (options.size ? ' Choose a dot to move; each shows its energy cost.' : '')
+      : `${c.weapon && !sel.melee && c.pos ? whyNoShot(c.weapon, 'the scrapper') : 'No enemy in reach.'}${options.size ? ' Choose a dot to move; each shows its energy cost.' : ' It cannot move now.'}`
     return `${scrapperTitle(c)}. ${sel.melee ? `<b>Physical hit</b> (${MELEE_DAMAGE} damage, ${MELEE_COST}${ENERGY}). ` : ''}${does}`
   }
   const c = getCard(sel.id)
@@ -234,6 +351,10 @@ function hint(): string {
   if (options.size) return c.type === 'generator' ? 'Choose a garage section with an open slot.' : c.type === 'weapon' ? 'Choose an unarmed scrapper or a garage section.' : `${esc(c.text)} Choose a highlighted target.`
   return `You can't use this now: it costs ${cost(c)}${c.type === 'generator' ? ' and needs an open generator slot' : c.type === 'weapon' ? ' and needs an unarmed scrapper or open weapon slot' : ' and needs a valid target'}.`
 }
+
+/** The least a scrapper would cost you now, using stock parts or cards in your hand. */
+const cheapestBuild = () => (['torso', 'legs'] as const).reduce((n, type) =>
+  n + Math.min(...[`stock-${type}`, ...s.players[YOU].hand.filter(id => getCard(id).type === type)].map(id => cardOf(id, type).cost)), 0)
 
 function controls(): string {
   const mine = s.current === YOU && s.phase === 'action'
@@ -250,7 +371,7 @@ function controls(): string {
   return `<p class="hint">${hint()}</p><div class="buttons context">${context}</div>
     <div class="buttons main-actions">
       ${b('worker', 'Deploy worker', mine && s.players[YOU].energy >= MOVE_COST && s.players[YOU].workers.some(w => !w.pos))}
-      ${b('build', `Build scrapper`, can('build'))}
+      ${b('build', `Build scrapper ${cheapestBuild()}${SCRAP}`, can('build'))}
       ${b('stock', `Stock generator 3${SCRAP}`, mine && legal.some(a => a.type === 'generator' && a.card === 'stock-generator'))}
       ${b('expand', `Expand garage ${EXPANSION.cost}${SCRAP}`, can('expand'))}
       ${b('pass', 'Pass', mine, 'pass')}
@@ -264,10 +385,10 @@ function playerBox(i: number): string {
     <small>${p.hand.length} card${p.hand.length === 1 ? '' : 's'}, ${out} of ${p.workers.length} workers out</small></div>`
 }
 
-const dice = (d?: number[]) => (d ? `<span class="dice" aria-label="rolled ${d.join(', ')}">${d.map(n => String.fromCodePoint(0x267f + n)).join('')}</span>` : '')
+const dice = ({ dice: d, die }: LogEntry) => (d ? `<span class="dice" aria-label="rolled ${d.join(', ')}">${d.map(n => (die === 6 ? String.fromCodePoint(0x267f + n) : `<i>${n}</i>`)).join('')}</span>` : '')
 function logPanel(): string {
   return `<ol class="log" aria-label="Game log">${[...s.log].reverse().slice(0, 150).map(l =>
-    l.player === null ? `<li class="round">${esc(l.text)}</li>` : `<li class="p${l.player}"><b>${NAMES[l.player]}</b> ${esc(l.text)} ${dice(l.dice)}</li>`).join('')}</ol>`
+    l.player === null ? `<li class="round">${esc(l.text)}</li>` : `<li class="p${l.player}"><b>${NAMES[l.player]}</b> ${esc(l.text)} ${dice(l)}</li>`).join('')}</ol>`
 }
 
 function modal(): string {
@@ -289,15 +410,18 @@ function modal(): string {
   if (dialog === 'new') return box('New game', `<h2>New game</h2><form data-form="new"><label>Seed <input name="seed" inputmode="numeric" pattern="[0-9]{1,9}" placeholder="random" autocomplete="off"></label>
       <p>The same seed gives the same heaps and cards. This game is seed ${s.seed}.</p><div class="buttons"><button class="main">Start</button><button type="button" data-do="close">Cancel</button></div></form>`)
   if (dialog === 'help') return box('How to play', `<h2>How to play</h2><ul>
-      <li>Destroy the enemy main garage (${sectionSpec('main').durability} durability) to win.</li>
+      <li>Destroy the enemy main garage (${sectionSpec('main').durability} durability) and all of its expansions (${EXPANSION.durability} each) to win. A destroyed section can't be rebuilt.</li>
+      <li>Point at any scrapper, yours or the enemy's, to see the cards it is built from. Click it to keep them on screen. Point at a generator or garage weapon to see its card.</li>
+      <li>When every heap is used up, more scrap drops in from above and forms new ones.</li>
       <li>Players alternate single actions. The round ends when both pass in a row, and unspent energy is lost.</li>
-      <li>Send a worker next to a heap, then dig for cards. Moves and digs cost 1${ENERGY}. Each worker can dig once per round in every heap it is touching.</li>
+      <li>Send a worker next to a heap, then dig for cards. A dig costs 1${ENERGY}. One move can go as far as you can pay for: 1${ENERGY} for every 3 squares, or for a scrapper, the movement on its legs. Each worker can dig once per round in every heap it is touching.</li>
       <li>Recycle cards from your hand for scrap at any time on your turn. It does not use your action, and the card leaves the game. You can hold ${MAX_HAND} cards.</li>
       <li>Build scrappers from a torso and legs, attach weapons, and march across the junkyard.</li>
-      <li>Weapons fire once per round. <b>Line</b> needs a clear straight path; <b>radius</b> and <b>arc</b> fire over obstacles.</li>
+      <li>Weapons fire once per round. <b>Line</b> needs a clear straight path; <b>radius</b> and <b>arc</b> fire over obstacles. The grid on a weapon card shows the squares it can hit, with your scrapper in the middle.</li>
       <li>Scrappers with a pale gun barrel are armed.</li>
+      <li>When you select a scrapper or garage weapon, red squares show where it can hit.</li>
       <li>Hover over anything on the board for its details. Press Esc to cancel a selection.</li></ul><div class="buttons"><button class="main" data-do="close">Close</button></div>`)
-  if (s.phase === 'over' && !resultSeen) return box('Game over', `<h2>${s.winner === YOU ? 'You win!' : 'The computer wins'}</h2><p>${s.winner === YOU ? 'The enemy' : 'Your'} garage fell in round ${s.round}.</p>
+  if (s.phase === 'over' && !resultSeen) return box('Game over', `<h2>${s.winner === YOU ? 'You win!' : 'The computer wins'}</h2><p>${s.winner === YOU ? "The enemy's" : 'Your'} last garage section fell in round ${s.round}.</p>
       <div class="buttons"><button class="main" data-do="new">New game</button><button data-do="replay">Replay this seed</button><button data-do="view">View board</button></div>`)
   return ''
 }
@@ -307,19 +431,19 @@ function render() {
   options = optionsFor()
   const old = new Map([...root.querySelectorAll<HTMLElement>('[data-unit]')].map(e => [e.dataset.unit!, e.getBoundingClientRect()]))
   const focus = document.activeElement?.getAttribute('data-key'), focusDo = document.activeElement?.getAttribute('data-do')
-  const scroll = root.querySelector('.hand')?.scrollTop ?? 0
+  const scroll = root.querySelector('.hand-area .hand')?.scrollTop ?? 0
   const hand = s.players[YOU].hand
   root.innerHTML = `<main>
     <aside class="left"><header><h1>Scrapper Tactics</h1><span>Round ${s.round}</span></header>
-      <h2>Log</h2>${logPanel()}
+      ${partsPanel() || `<h2>Log</h2>${logPanel()}`}
       ${playerBox(YOU)}
       <section class="panel" aria-live="polite">${controls()}</section>
     </aside>
     ${board()}
     <aside class="right">${playerBox(CPU)}
-      <div class="buttons"><button data-do="new">New game</button><button data-do="help">How to play</button><button data-do="fast" class="${fast ? 'on' : ''}" aria-pressed="${fast}">Fast computer</button></div>
+      <div class="buttons"><button data-do="new">New game</button><button data-do="help">How to play</button><button data-do="fast" class="${fast ? 'on' : ''}" aria-pressed="${fast}">Fast computer</button><button data-do="cheat" title="For testing: both sides gain ${CHEAT.scrap} scrap and ${CHEAT.energy} energy" ${s.phase === 'over' ? 'disabled' : ''}>Cheat</button></div>
       <section class="hand-area"><h2>Your hand <small>${hand.length} of ${MAX_HAND}</small></h2><div class="hand">${hand.map(handCard).join('') || '<p>No cards. Dig in a heap with a worker to find some.</p>'}</div></section></aside></main>${modal()}`
-  root.querySelector('.hand')!.scrollTop = scroll
+  root.querySelector('.hand-area .hand')!.scrollTop = scroll
   const dlg = root.querySelector<HTMLElement>('.modal')
   if (dlg) {
     root.querySelector('main')!.inert = true
@@ -327,15 +451,22 @@ function render() {
   } else if (focus) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus()
   else if (focusDo) root.querySelector<HTMLElement>(`[data-do="${focusDo}"]`)?.focus()
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  peek()
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { route = null; return }
   for (const e of root.querySelectorAll<HTMLElement>('[data-unit]')) {
     const a = old.get(e.dataset.unit!), b = e.getBoundingClientRect()
     if (!a || (a.x === b.x && a.y === b.y)) continue
     // Slide underneath highlighted squares and other units, so they can still be clicked.
-    e.style.zIndex = '0'
-    const slide = e.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: e.dataset.unit === 'turn' ? 380 : 220, easing: 'ease-out' })
+    e.style.zIndex = '1'
+    // Follow the squares it passed through, starting from its bay if it has just left the garage.
+    const along = route?.unit === e.dataset.unit ? route : null, end = along?.path.at(-1), cell = b.width / (e.classList.contains('scrapper') ? 2 : 1)
+    const stops = along && end ? along.path.map(p => [(p.x - end.x) * cell, (p.y - end.y) * cell]) : [[0, 0]]
+    if (Math.abs(a.x - b.x - stops[0][0]) + Math.abs(a.y - b.y - stops[0][1]) > 2) stops.unshift([a.x - b.x, a.y - b.y])
+    const slide = e.animate(stops.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: e.dataset.unit === 'turn' ? 380 : Math.min(900, 160 + 60 * stops.length), easing: stops.length > 2 ? 'ease-in-out' : 'ease-out' })
     slide.onfinish = () => { e.style.zIndex = '' }
   }
+  route = null
 }
 
 /** Briefly lights up whatever just took damage. */
@@ -348,9 +479,20 @@ function flash(before: GameState) {
 }
 
 function announceRound() {
-  const ms = fast ? 900 : 1700
+  const ms = fast ? 1200 : 2300
   pauseUntil = performance.now() + ms * 0.85
   banner(`Round ${s.round}`, s.starter === YOU ? 'You go first' : 'The computer goes first', `p${s.starter}`, ms)
+}
+
+function announceDrop() {
+  const ms = fast ? 1400 : 2600
+  pauseUntil = performance.now() + ms * 0.85
+  banner('Scrap drop!', `${s.heaps.length} new heap${s.heaps.length > 1 ? 's' : ''} fell into the junkyard`, 'drop', ms)
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  root.querySelectorAll('.heap').forEach((e, i) => e.animate([
+    { transform: 'translateY(-110vh) rotate(-25deg)' }, { transform: 'none', offset: 0.7, easing: 'ease-out' },
+    { transform: 'translateY(-14px)', offset: 0.84, easing: 'ease-in' }, { transform: 'none' },
+  ], { duration: ms * 0.3, delay: i * ms * 0.07, easing: 'ease-in', fill: 'backwards' }))
 }
 
 /** Shows gains flying to their counters, whose turn has begun, and the start of a round. */
@@ -366,6 +508,7 @@ function celebrate(before: GameState, card?: DOMRect) {
   })
   if (s.phase === 'over') return
   if (newRound) announceRound()
+  if (s.drops > before.drops) announceDrop()
   if (newRound || s.current !== before.current) {
     const color = s.current === YOU ? 'var(--you)' : 'var(--cpu)'
     pulse(root.querySelector(`.who.p${s.current}`), color)
@@ -378,11 +521,19 @@ function celebrate(before: GameState, card?: DOMRect) {
 function command(id: string) {
   switch (id) {
     case 'cancel': sel = null; break
+    case 'close-parts': inspect = null; if (sel?.kind === 'unit') sel = null; break
     case 'close': dialog = null; break
     case 'new': case 'help': dialog = id; break
     case 'view': resultSeen = true; break
     case 'replay': return start_(s.seed)
     case 'fast': fast = !fast; schedule(); break
+    case 'cheat': {
+      if (striking) return
+      const before = s
+      s = cheat(s)
+      render()
+      return celebrate(before)
+    }
     case 'pass': return act({ type: 'pass' })
     case 'melee': if (sel?.kind === 'unit') sel = { ...sel, melee: !sel.melee }; break
     case 'stock': sel = { kind: 'stock-generator' }; break
@@ -415,9 +566,15 @@ function handAction(what: string, id: string) {
 function clickPiece(key: string) {
   const a = options.get(key)
   if (a) return act(a)
-  if (s.current !== YOU || s.phase !== 'action') return
-  const [player, kind, id, slot] = key.split(':')
-  if (player !== String(YOU)) return
+  const [player, kind, id, slot] = key.split(':'), mine = s.current === YOU && s.phase === 'action'
+  if (kind === 'scrapper' && !(mine && player === String(YOU))) {
+    // Just looking, at an enemy or while waiting.
+    if (player !== String(YOU) || sel?.kind !== 'unit') sel = null
+    inspect = { player: Number(player), bay: Number(id) }
+    return render()
+  }
+  if (!mine || player !== String(YOU)) return
+  inspect = null
   if (kind === 'worker') sel = { kind: 'unit', unit: { kind, id: Number(id) }, melee: false }
   else if (kind === 'scrapper') sel = { kind: 'unit', unit: { kind, bay: Number(id) }, melee: !s.players[YOU].scrappers.find(c => c.bay === Number(id))!.weapon }
   else if (kind === 'mount') sel = { kind: 'mount', mount: { kind: 'section', id: id as SectionId, slot: Number(slot) } }
@@ -427,6 +584,10 @@ function clickPiece(key: string) {
 
 export function start(el: HTMLElement) {
   root = el
+  layGround()
+  document.body.append(popup)
+  document.addEventListener('pointermove', ev => { pointer = ev.pointerType === 'mouse' ? { x: ev.clientX, y: ev.clientY } : null; peek() })
+  document.documentElement.addEventListener('pointerleave', () => { pointer = null; peek() })
   root.addEventListener('click', ev => {
     const e = (ev.target as HTMLElement).closest<HTMLElement>('[data-hand],[data-do],[data-choose],[data-part],[data-bay],[data-card],[data-key]')
     if (!e) return
@@ -453,7 +614,8 @@ export function start(el: HTMLElement) {
     start_(text ? Number(text) : randomSeed())
   })
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && (dialog || sel)) { if (dialog) dialog = null; else sel = null; render() }
+    if (striking) return
+    if (ev.key === 'Escape' && (dialog || sel || inspect)) { if (dialog) dialog = null; else sel = inspect = null; render() }
     if ((ev.key === 'Enter' || ev.key === ' ') && (ev.target as HTMLElement).matches?.('.garage[role=button]')) { ev.preventDefault(); (ev.target as HTMLElement).click() }
   })
   const seed = Number(new URLSearchParams(location.search).get('seed'))

@@ -1,12 +1,12 @@
 import {
-  EXPANSION, DIE_SIDES, MAIN, MAX_HAND, MELEE_COST, MELEE_DAMAGE, MOVE_COST, DIG_COST, DIG_DEPTH, WORKER_DURABILITY,
+  BOARD, EXPANSION, HEAP_COUNT, MAIN, MAX_HAND, MELEE_COST, MELEE_DAMAGE, CHEAT, DIG_COST, DIG_DEPTH, WORKER_DURABILITY,
 } from './constants'
-import { cardOf, getCard, needsTarget } from './cards'
-import { covers, distance, moveDestinations, occupied, sectionRect, square, targetRect, unitPos } from './board'
+import { DECK, cardOf, getCard, needsTarget } from './cards'
+import { covers, distance, moves, occupied, sectionRect, square, targetRect, unitPos } from './board'
 import { roll, shuffle } from './rng'
-import { income } from './setup'
+import { income, placeDrop } from './setup'
 import type {
-  Action, CardType, Effect, EventTarget, GameState, Mount, MountRef, Player, Rect, Scrapper, Section, SectionId, Target, WeaponCard,
+  Action, CardType, Effect, EventTarget, GameState, Mount, MountRef, Player, Pos, Rect, Scrapper, Section, SectionId, Target, WeaponCard,
 } from './types'
 
 export const MELEE: Pick<WeaponCard, 'pattern' | 'minRange' | 'range'> = { pattern: 'radius', minRange: 1, range: 1 }
@@ -54,23 +54,44 @@ export function remaining(p: Player, t: Target): number {
   return scrapperDurability(c) - c.damage
 }
 
+type Reach = Pick<WeaponCard, 'pattern' | 'minRange' | 'range'>
+/** Where an attack comes from and its firing area, or null if the current player cannot make it now. */
+function readyAttack(s: GameState, source: MountRef, melee: boolean): { from: Rect; reach: Reach } | null {
+  const me = s.players[s.current], from = mountRect(s, s.current, source)
+  if (!from || (source.kind === 'scrapper' && me.scrappers.find(c => c.bay === source.bay)!.attacked)) return null
+  if (melee) return source.kind === 'scrapper' && me.energy >= MELEE_COST ? { from, reach: MELEE } : null
+  const m = getMount(me, source)
+  if (!m || m.fired || m.disabledUntil >= s.round) return null
+  const reach = cardOf(m.card, 'weapon')
+  return reach.energyCost <= me.energy ? { from, reach } : null
+}
+
 function attacks(s: GameState): Action[] {
   const me = s.players[s.current], foe = opponent(s, s.current)
   const foeTargets = targets(s.players[foe]).map(t => ({ t, rect: targetRect(s, foe, t)! }))
   const grid = occupied(s)
   const out: Action[] = []
-  for (const source of mounts(me)) {
-    const m = getMount(me, source)!
-    const from = mountRect(s, s.current, source)
-    const w = cardOf(m.card, 'weapon')
-    if (!from || m.fired || m.disabledUntil >= s.round || w.energyCost > me.energy) continue
-    if (source.kind === 'scrapper' && me.scrappers.find(c => c.bay === source.bay)!.attacked) continue
-    for (const { t, rect } of foeTargets) if (covers(w, from, rect, grid)) out.push({ type: 'attack', source, melee: false, target: t })
+  const add = (source: MountRef, melee: boolean) => {
+    const ready = readyAttack(s, source, melee)
+    if (ready) for (const { t, rect } of foeTargets) if (covers(ready.reach, ready.from, rect, grid)) out.push({ type: 'attack', source, melee, target: t })
   }
-  if (me.energy >= MELEE_COST) for (const c of me.scrappers) if (c.pos && !c.attacked) {
-    for (const { t, rect } of foeTargets) if (distance(square(c.pos, 2), rect) === 1)
-      out.push({ type: 'attack', source: { kind: 'scrapper', bay: c.bay }, melee: true, target: t })
-  }
+  for (const source of mounts(me)) add(source, false)
+  for (const c of me.scrappers) add({ kind: 'scrapper', bay: c.bay }, true)
+  return out
+}
+
+/** Junkyard squares where an enemy could be hit right now. Empty if the attack cannot be made. */
+export function attackArea(s: GameState, source: MountRef, melee: boolean): Pos[] {
+  const ready = readyAttack(s, source, melee)
+  if (!ready) return []
+  const grid = occupied(s), heaps = occupied(s, { units: false }), out: Pos[] = []
+  // Range is measured to a unit's nearest square, so one that is partly too close cannot be hit at all.
+  const foe = opponent(s, s.current)
+  const tooClose = targets(s.players[foe]).flatMap(t => (t.kind === 'section' ? [] : [targetRect(s, foe, t)!]))
+    .filter(r => distance(ready.from, r) < ready.reach.minRange)
+  const inside = (r: Rect, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+  for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++)
+    if (!heaps[y * BOARD + x] && !tooClose.some(r => inside(r, x, y)) && covers(ready.reach, ready.from, { x, y, w: 1, h: 1 }, grid)) out.push({ x, y })
   return out
 }
 
@@ -97,12 +118,10 @@ export function legalActions(s: GameState): Action[] {
   const out: Action[] = [{ type: 'pass' }]
   const hand = <T extends CardType>(type: T) => p.hand.filter(id => getCard(id).type === type).map(id => cardOf(id, type))
 
-  if (p.energy >= MOVE_COST) {
-    for (const w of p.workers) for (const to of moveDestinations(s, s.current, { kind: 'worker', id: w.id }))
-      out.push({ type: 'move', unit: { kind: 'worker', id: w.id }, to })
-    for (const c of p.scrappers) for (const to of moveDestinations(s, s.current, { kind: 'scrapper', bay: c.bay }))
-      out.push({ type: 'move', unit: { kind: 'scrapper', bay: c.bay }, to })
-  }
+  for (const w of p.workers) for (const { to } of moves(s, s.current, { kind: 'worker', id: w.id }))
+    out.push({ type: 'move', unit: { kind: 'worker', id: w.id }, to })
+  for (const c of p.scrappers) for (const { to } of moves(s, s.current, { kind: 'scrapper', bay: c.bay }))
+    out.push({ type: 'move', unit: { kind: 'scrapper', bay: c.bay }, to })
   if (p.energy >= DIG_COST && p.hand.length < MAX_HAND) for (const w of p.workers) if (w.pos) s.heaps.forEach((h, heap) => {
     if (h.cards.length && !w.dug.includes(heap) && distance(square(w.pos!, 1), square(h, 2)) === 1) out.push({ type: 'dig', worker: w.id, heap })
   })
@@ -116,7 +135,7 @@ export function legalActions(s: GameState): Action[] {
       out.push({ type: 'generator', card: g.id, section: x.id })
 
   if (p.scrap >= EXPANSION.cost) for (const side of ['left', 'right'] as const)
-    if (!p.sections.some(x => x.id === side)) out.push({ type: 'expand', side })
+    if (!p.lost.includes(side) && !p.sections.some(x => x.id === side)) out.push({ type: 'expand', side })
 
   for (const w of hand('weapon')) if (w.cost <= p.scrap) {
     for (const c of p.scrappers) if (!c.weapon) out.push({ type: 'attach', card: w.id, to: { kind: 'scrapper', bay: c.bay } })
@@ -130,8 +149,8 @@ export function legalActions(s: GameState): Action[] {
   return out
 }
 
-const log = (s: GameState, player: number | null, text: string, dice?: number[]) =>
-  s.log.push({ round: s.round, player, text, ...(dice && { dice }) })
+const log = (s: GameState, player: number | null, text: string, dice?: number[], die?: number) =>
+  s.log.push({ round: s.round, player, text, ...(dice && { dice, die }) })
 const discard = (p: Player, id: string) => {
   const i = p.hand.indexOf(id)
   if (i >= 0) p.hand.splice(i, 1)
@@ -160,12 +179,13 @@ function dealDamage(s: GameState, player: number, t: Target, amount: number) {
     const parked = p.scrappers.filter(c => !c.pos && baySection(c.bay) === t.id)
     cards = [...sec.generators, ...sec.weapons.map(m => m.card), ...parked.flatMap(scrapperCards)]
     p.sections = p.sections.filter(x => x !== sec)
+    p.lost.push(sec.id)
     p.scrappers = p.scrappers.filter(c => !parked.includes(c))
   }
   const gained = recycle(cards)
   p.scrap += gained
   log(s, player, `lost ${t.kind === 'section' ? 'the ' : ''}${targetName(t)}${gained ? ` and recovered ${gained} scrap` : ''}`)
-  if (t.kind === 'section' && t.id === 'main') {
+  if (!p.sections.length) {
     s.phase = 'over'
     s.winner = opponent(s, player)
     log(s, s.winner, 'won the game')
@@ -195,6 +215,24 @@ function applyEffect(s: GameState, e: Effect, target: EventTarget | null) {
     case 'disable': if (target?.kind === 'mount') getMount(foe, target.mount)!.disabledUntil = s.round + e.rounds; break
     case 'draw': if (target?.kind === 'heap') p.hand.push(...s.heaps[target.heap].cards.splice(0, Math.min(e.amount, MAX_HAND - p.hand.length))); break
   }
+}
+
+/**
+ * Once every heap is used up, every card that has been removed from the game drops in again as new heaps.
+ */
+function dropScrap(s: GameState) {
+  if (s.phase !== 'action' || s.heaps.some(h => h.cards.length)) return
+  const held = new Set(s.players.flatMap(p => [
+    ...p.hand, ...p.sections.flatMap(x => [...x.generators, ...x.weapons.map(m => m.card)]), ...p.scrappers.flatMap(scrapperCards),
+  ]))
+  const cards = DECK.map(c => c.id).filter(id => !held.has(id))
+  const spots = placeDrop(s, Math.min(HEAP_COUNT, cards.length))
+  if (!spots.length) return
+  s.heaps = spots.map(p => ({ ...p, cards: [] }))
+  shuffle(s, cards).forEach((id, i) => s.heaps[i % spots.length].cards.push(id))
+  for (const p of s.players) for (const w of p.workers) w.dug = []
+  s.drops++
+  log(s, null, `More scrap drops from above, forming ${spots.length} new heap${spots.length > 1 ? 's' : ''}`)
 }
 
 function startRound(s: GameState) {
@@ -227,6 +265,14 @@ const same = (a: unknown, b: unknown): boolean => {
 }
 /** Deep copy, except that log entries never change and so are shared. */
 const copy = (s: GameState): GameState => ({ ...structuredClone({ ...s, log: [] }), log: [...s.log] })
+/** For testing: gives every player scrap and energy. Not an action, so the computer can never choose it. */
+export function cheat(prev: GameState): GameState {
+  if (prev.phase === 'over') return prev
+  const s = copy(prev)
+  for (const p of s.players) { p.scrap += CHEAT.scrap; p.energy += CHEAT.energy }
+  log(s, null, `Cheat: both sides gain ${CHEAT.scrap} scrap and ${CHEAT.energy} energy`)
+  return s
+}
 export const isLegal = (s: GameState, a: Action) => legalActions(s).some(x => same(x, a))
 
 /** Returns the state after an action. The given state is not changed. Throws if the action is illegal. */
@@ -246,6 +292,7 @@ export function applyAction(prev: GameState, a: Action): GameState {
       discard(p, a.card)
       p.scrap += card.recycle
       log(s, me, `recycled ${card.name} for ${card.recycle} scrap`)
+      dropScrap(s)
       return s
     }
     case 'dig': {
@@ -265,8 +312,8 @@ export function applyAction(prev: GameState, a: Action): GameState {
       break
     }
     case 'move': {
-      p.energy -= MOVE_COST
       const { unit } = a
+      p.energy -= moves(s, me, unit).find(m => m.to.x === a.to.x && m.to.y === a.to.y)!.cost
       const u = unit.kind === 'worker' ? p.workers.find(w => w.id === unit.id)! : p.scrappers.find(c => c.bay === unit.bay)!
       log(s, me, `${u.pos ? 'moved' : 'deployed'} ${targetName(unit)}`)
       u.pos = { ...a.to }
@@ -305,19 +352,20 @@ export function applyAction(prev: GameState, a: Action): GameState {
     }
     case 'attack': {
       const { source } = a
-      let damage = MELEE_DAMAGE, dice: number[] | undefined, name = 'a physical hit'
+      let damage = MELEE_DAMAGE, dice: number[] | undefined, die: number | undefined, name = 'a physical hit'
       if (source.kind === 'scrapper') p.scrappers.find(c => c.bay === source.bay)!.attacked = true
       if (a.melee) p.energy -= MELEE_COST
       else {
         const m = getMount(p, source)!, w = cardOf(m.card, 'weapon')
         p.energy -= w.energyCost
         m.fired = true
-        dice = Array.from({ length: w.dice + p.extraDice }, () => roll(s, DIE_SIDES))
+        dice = Array.from({ length: w.dice + p.extraDice }, () => roll(s, w.die))
+        die = w.die
         p.extraDice = 0
         damage = dice.reduce((x, y) => x + y, 0)
         name = w.name
       }
-      log(s, me, `hit the enemy ${targetName(a.target)} with ${name} for ${damage} damage`, dice)
+      log(s, me, `hit the enemy ${targetName(a.target)} with ${name} for ${damage} damage`, dice, die)
       dealDamage(s, foe, a.target, damage)
       break
     }
@@ -332,6 +380,7 @@ export function applyAction(prev: GameState, a: Action): GameState {
     }
   }
   s.passes = 0
+  dropScrap(s)
   if (s.phase !== 'over') s.current = foe
   return s
 }

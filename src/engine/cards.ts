@@ -1,6 +1,7 @@
 import deckJson from '../../data/cards.json'
 import stockJson from '../../data/stock.json'
-import type { Card, CardType, Effect } from './types'
+import { DICE } from './constants'
+import type { Card, CardType, Effect, WeaponCard } from './types'
 
 const NUMBERS: Record<CardType, string[]> = {
   generator: ['cost', 'energy'],
@@ -14,6 +15,7 @@ const POSITIVE = new Set(['energy', 'durability', 'move', 'dice', 'minRange', 'r
 const EFFECTS = ['gainScrap', 'gainEnergy', 'damage', 'repair', 'extraMove', 'extraDice', 'stealScrap', 'draw', 'disable']
 const TARGETED = ['damage', 'repair', 'disable', 'draw']
 
+export const averageDamage = (w: WeaponCard) => (w.dice * (w.die + 1)) / 2
 export const needsTarget = (e: Effect) => TARGETED.includes(e.type)
 
 /** Checks raw JSON and returns it as cards. Throws naming the bad card and field. */
@@ -35,6 +37,7 @@ export function validateCards(raw: unknown, source = 'cards'): Card[] {
     for (const f of NUMBERS[c.type as CardType]) int(c, f, POSITIVE.has(f) ? 1 : 0)
     if (c.type === 'weapon') {
       if (!['line', 'radius', 'arc'].includes(c.pattern)) fail('pattern', 'must be line, radius or arc')
+      if (!DICE.includes(c.die)) fail('die', `must be one of ${DICE.join(', ')}`)
       if (c.minRange > c.range) fail('minRange', 'must not exceed range')
     }
     if (c.type === 'event') {

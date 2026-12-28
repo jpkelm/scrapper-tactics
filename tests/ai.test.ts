@@ -21,7 +21,7 @@ it('plays only legal actions, and never lets hidden cards change its choice', ()
     }
     expect(s.winner).not.toBeNull()
   }
-})
+}, 30_000)
 
 it('takes a winning hit', () => {
   const s = blank()

@@ -6,7 +6,9 @@ export interface GeneratorCard extends Base { type: 'generator'; cost: number; e
 export interface TorsoCard extends Base { type: 'torso'; cost: number; durability: number }
 export interface LegsCard extends Base { type: 'legs'; cost: number; durability: number; move: number }
 export interface WeaponCard extends Base {
-  type: 'weapon'; cost: number; energyCost: number; dice: number
+  type: 'weapon'; cost: number; energyCost: number
+  /** How many dice to roll, and how many sides each has. */
+  dice: number; die: number
   pattern: Pattern; minRange: number; range: number
 }
 export type Effect =
@@ -34,11 +36,14 @@ export interface Worker {
 }
 export interface Player {
   scrap: number; energy: number; hand: string[]
-  sections: Section[]; scrappers: Scrapper[]; workers: Worker[]
+  sections: Section[]
+  /** Garage sections that have been destroyed. They can never be built again. */
+  lost: SectionId[]
+  scrappers: Scrapper[]; workers: Worker[]
   extraMove: number; extraDice: number
 }
 export interface Heap extends Pos { cards: string[] }
-export interface LogEntry { round: number; player: number | null; text: string; dice?: number[] }
+export interface LogEntry { round: number; player: number | null; text: string; dice?: number[]; die?: number }
 
 export interface GameState {
   seed: number; rng: number; round: number
@@ -47,6 +52,8 @@ export interface GameState {
   /** Cards revealed by a dig, waiting for the current player to pick one. */
   pending: { heap: number; cards: string[] } | null
   winner: number | null
+  /** Times that new scrap has been dropped into the junkyard. */
+  drops: number
   heaps: Heap[]; players: Player[]; log: LogEntry[]
 }
 

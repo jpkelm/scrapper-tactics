@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { DECK } from '../src/engine/cards'
 import { MAIN } from '../src/engine/constants'
-import { applyAction, isLegal, legalActions, viewFor } from '../src/engine/rules'
+import { applyAction, attackArea, cheat, isLegal, legalActions, mounts, targets, viewFor } from '../src/engine/rules'
+import { chooseAction } from '../src/ai/ai'
+import { targetRect } from '../src/engine/board'
+import { newGame } from '../src/engine/setup'
 import type { Action, GameState } from '../src/engine/types'
 import { blank, scrapper } from './helpers'
 
@@ -79,11 +83,55 @@ describe('standard actions', () => {
     expect(g.players[0]).toMatchObject({ energy: 18, workers: [{ dug: [2, 1] }, {}, {}] })
     expect(legalActions(g).some(a => a.type === 'dig')).toBe(false)
   })
+  it('drops new heaps when the last card is dug up', () => {
+    const s = blank()
+    const last = s.heaps[2].cards[0]
+    s.heaps.forEach((h, i) => { h.cards = i === 2 ? [last] : [] })
+    s.players[0].workers[0].pos = { x: 2, y: 8 }
+    s.players[1].scrappers = [scrapper(1, { x: 5, y: 5 })]
+    s.players[1].hand = [DECK.find(c => c.id !== last)!.id]
+    let g = run(s, { type: 'dig', worker: 0, heap: 2 })
+    expect(g.drops).toBe(0)
+    g = run(g, { type: 'choose', index: 0 })
+    expect(g).toMatchObject({ drops: 1, current: 1 })
+    // Every card comes back, starting hands included, except the ones being held.
+    const back = g.heaps.flatMap(h => h.cards)
+    expect(back).toHaveLength(98)
+    expect([...back, ...g.players.flatMap(p => p.hand)].sort()).toEqual(DECK.map(c => c.id).sort())
+    expect(g.heaps).toHaveLength(5)
+    expect(g.players[0].workers[0].dug).toEqual([])
+  })
+  it('never drops a heap on a unit, and makes fewer, bigger heaps when space is short', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = { ...blank(), rng: seed }
+      s.heaps.forEach(h => { h.cards = [] })
+      // Scrappers across the middle leave room for only a few heaps.
+      s.players[0].scrappers = [1, 2, 3, 4].map((bay, i) => scrapper(bay, { x: i * 3, y: 3 }))
+      s.players[1].scrappers = [1, 2, 3, 4].map((bay, i) => scrapper(bay, { x: i * 3, y: 6 }))
+      s.players[0].workers.forEach((w, i) => { w.pos = { x: 1 + i * 4, y: 9 } })
+      s.players[0].hand = ['scrap-church-bell']
+      const g = run(s, { type: 'recycle', card: 'scrap-church-bell' })
+      expect(g.drops).toBe(1)
+      expect(g.heaps.length).toBeGreaterThan(0)
+      expect(g.heaps.length).toBeLessThan(5)
+      expect(g.heaps.flatMap(h => h.cards)).toHaveLength(100)
+      const units = g.players.flatMap(p => [...p.workers.map(w => ({ pos: w.pos, size: 1 })), ...p.scrappers.map(c => ({ pos: c.pos, size: 2 }))])
+      for (const h of g.heaps) for (const { pos, size } of units) if (pos)
+        expect(h.x + 2 <= pos.x || pos.x + size <= h.x || h.y + 2 <= pos.y || pos.y + size <= h.y).toBe(true)
+    }
+  })
+  it('gives both sides the same when the player cheats, without using a turn', () => {
+    const s = blank(), g = cheat(s)
+    expect(g.players.map(p => [p.scrap, p.energy])).toEqual([[70, 30], [70, 30]])
+    expect(g.current).toBe(s.current)
+    expect(s.players[0].scrap).toBe(50)
+    expect(legalActions(s).some(a => (a.type as string) === 'cheat')).toBe(false)
+  })
   it('builds from hand or stock and pays both costs', () => {
     const s = blank()
     s.players[0].hand = ['torso-fridge-hull']
     const g = run(s, { type: 'build', torso: 'torso-fridge-hull', legs: 'stock-legs', bay: 2 })
-    expect(g.players[0]).toMatchObject({ scrap: 41, hand: [], scrappers: [{ bay: 2, pos: null }] })
+    expect(g.players[0]).toMatchObject({ scrap: 42, hand: [], scrappers: [{ bay: 2, pos: null }] })
     expect(isLegal({ ...g, current: 0 }, { type: 'build', torso: 'stock-torso', legs: 'stock-legs', bay: 2 })).toBe(false)
     expect(isLegal(s, { type: 'build', torso: 'stock-torso', legs: 'stock-legs', bay: 3 })).toBe(false)
   })
@@ -94,7 +142,7 @@ describe('standard actions', () => {
     expect(g.players[0].scrap).toBe(41)
     expect(isLegal(g, gen)).toBe(false)
     const e = run(g, { type: 'expand', side: 'left' }, pass)
-    expect(e.players[0].scrap).toBe(36)
+    expect(e.players[0].scrap).toBe(38)
     expect(isLegal(e, { ...gen, section: 'left' })).toBe(true)
     expect(isLegal(e, { type: 'expand', side: 'left' })).toBe(false)
     expect(isLegal(e, { type: 'build', torso: 'stock-torso', legs: 'stock-legs', bay: 3 })).toBe(true)
@@ -114,7 +162,7 @@ describe('standard actions', () => {
     const s = blank()
     s.players[0].hand = ['scrap-church-bell']
     const g = run(s, { type: 'recycle', card: 'scrap-church-bell' })
-    expect(g).toMatchObject({ current: 0, players: [{ scrap: 56, hand: [] }, {}] })
+    expect(g).toMatchObject({ current: 0, players: [{ scrap: 57, hand: [] }, {}] })
     expect(g.heaps).toEqual(s.heaps)
   })
   it('refuses unaffordable actions', () => {
@@ -136,7 +184,7 @@ describe('attacks', () => {
   it('rolls the dice, pays energy and fires once per round', () => {
     const g = run(ready(), shot)
     const dice = g.log.find(l => l.dice)!.dice!
-    expect(dice).toHaveLength(3)
+    expect(dice).toHaveLength(4)
     expect(g.players[1].sections[0].damage).toBe(dice.reduce((a, b) => a + b))
     expect(g.players[0].energy).toBe(18)
     const mine = run(g, pass)
@@ -154,6 +202,20 @@ describe('attacks', () => {
     expect(g).toMatchObject({ phase: 'over', winner: 0 })
     expect(legalActions(g)).toEqual([])
   })
+  it('rolls every number on the kind of dice a weapon uses, and no others', () => {
+    for (const [weapon, count, die] of [['weapon-buzzsaw-arm', 3, 4], ['weapon-chain-whip', 2, 6], ['weapon-bowling-ball-catapult', 2, 10], ['weapon-wrecking-ball', 2, 12]] as const) {
+      const seen = new Set<number>()
+      for (let rng = 1; rng <= 300; rng++) {
+        const s = { ...blank(), rng: rng * 7919 }
+        s.players[0].scrappers = [scrapper(1, { x: 5, y: weapon === 'weapon-bowling-ball-catapult' ? 3 : 0 }, weapon)]
+        const entry = run(s, { type: 'attack', source: { kind: 'scrapper', bay: 1 }, melee: false, target: { kind: 'section', id: 'main' } }).log.find(l => l.dice)!
+        expect(entry).toMatchObject({ die })
+        expect(entry.dice).toHaveLength(count)
+        entry.dice!.forEach(n => seen.add(n))
+      }
+      expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: die }, (_, i) => i + 1))
+    }
+  })
   it('sends a destroyed worker home', () => {
     const s = ready()
     s.players[1].workers[2].pos = { x: 7, y: 0 }
@@ -162,10 +224,10 @@ describe('attacks', () => {
   })
   it('pays recycle value to the owner of a destroyed scrapper', () => {
     const s = ready()
-    s.players[1].scrappers = [{ ...scrapper(2, { x: 7, y: 0 }, 'weapon-harpoon-winch'), damage: 4 }]
+    s.players[1].scrappers = [{ ...scrapper(2, { x: 7, y: 0 }, 'weapon-harpoon-winch'), damage: 6 }]
     const g = run(s, { ...melee, target: { kind: 'scrapper', bay: 2 } } as Action)
     expect(g.players[1].scrappers).toEqual([])
-    expect(g.players[1].scrap).toBe(50 + 1 + 1 + 2)
+    expect(g.players[1].scrap).toBe(50 + 1 + 1 + 3)
   })
   it('destroys an expansion with its contents, sparing a deployed scrapper', () => {
     for (const pos of [null, { x: 5, y: 5 }]) {
@@ -176,9 +238,25 @@ describe('attacks', () => {
       const g = run(s, { ...melee, target: { kind: 'section', id: 'left' } } as Action)
       expect(g.players[1].sections.map(x => x.id)).toEqual(['main'])
       expect(g.players[1].scrappers).toHaveLength(pos ? 1 : 0)
-      expect(g.players[1].scrap).toBe(50 + 3 + (pos ? 0 : 2))
-      expect(isLegal(g, { type: 'expand', side: 'left' })).toBe(true)
+      expect(g.players[1].scrap).toBe(50 + 4 + (pos ? 0 : 2))
+      // It is gone for good, but the other side can still be built.
+      expect(isLegal(g, { type: 'expand', side: 'left' })).toBe(false)
+      expect(isLegal(g, { type: 'expand', side: 'right' })).toBe(true)
     }
+  })
+  it('is only won once every garage section is destroyed', () => {
+    const s = ready()
+    s.players[1].sections[0].damage = MAIN.durability - 2
+    s.players[1].sections.push({ id: 'left', damage: 7, generators: [], weapons: [] })
+    s.players[1].scrappers = [scrapper(1, null), scrapper(2, { x: 8, y: 6 }), scrapper(3, null)]
+    let g = run(s, melee)
+    expect(g).toMatchObject({ phase: 'action', winner: null })
+    expect(g.players[1].sections.map(x => x.id)).toEqual(['left'])
+    // The main garage takes the scrapper parked in it, but not the one in the junkyard.
+    expect(g.players[1].scrappers.map(c => c.bay)).toEqual([2, 3])
+    g.players[0].scrappers.push(scrapper(2, { x: 1, y: 0 }))
+    g = run(g, pass, { type: 'attack', source: { kind: 'scrapper', bay: 2 }, melee: true, target: { kind: 'section', id: 'left' } })
+    expect(g).toMatchObject({ phase: 'over', winner: 0 })
   })
   it('fires garage weapons', () => {
     const s = blank()
@@ -188,6 +266,57 @@ describe('attacks', () => {
     expect(run(s, a).players[1].workers[0].pos).toBeNull()
     s.players[1].workers[0].pos = { x: 4, y: 7 }
     expect(isLegal(s, a)).toBe(false)
+  })
+})
+
+describe('attack area', () => {
+  it('lights exactly the squares where enemy units can be attacked, throughout real games', () => {
+    let hits = 0, misses = 0
+    for (let seed = 1; seed <= 6; seed++) {
+      let s = newGame(seed)
+      while (s.phase !== 'over' && s.round < 25) {
+        const foe = s.players[1 - s.current], legal = legalActions(s)
+        const attacks = legal.flatMap(a => (a.type === 'attack' ? [a] : []))
+        if (s.phase === 'action') for (const { source, melee } of [
+          ...mounts(s.players[s.current]).map(source => ({ source, melee: false })),
+          ...s.players[s.current].scrappers.map(c => ({ source: { kind: 'scrapper' as const, bay: c.bay }, melee: true })),
+        ]) {
+          const lit = new Set(attackArea(s, source, melee).map(p => `${p.x},${p.y}`))
+          for (const t of targets(foe)) if (t.kind !== 'section') {
+            const r = targetRect(s, 1 - s.current, t)!
+            let on = false
+            for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) on ||= lit.has(`${x},${y}`)
+            const can = attacks.some(a => a.melee === melee && JSON.stringify([a.source, a.target]) === JSON.stringify([source, t]))
+            expect(on).toBe(can)
+            if (can) hits++
+            else misses++
+          }
+        }
+        s = applyAction(s, chooseAction(s))
+      }
+    }
+    expect(hits).toBeGreaterThan(20)
+    expect(misses).toBeGreaterThan(20)
+  }, 30_000)
+  it('leaves out a scrapper that is partly too close for an arc', () => {
+    const s = blank()
+    s.players[0].scrappers = [scrapper(1, { x: 5, y: 5 }, 'weapon-potato-cannon')]
+    const aim = () => attackArea(s, { kind: 'scrapper', bay: 1 }, false)
+    expect(aim()).toContainEqual({ x: 5, y: 3 })
+    s.players[1].scrappers = [scrapper(1, { x: 5, y: 3 })]
+    expect(aim()).not.toContainEqual({ x: 5, y: 3 })
+  })
+  it('stops a line at a heap, and is empty without the energy to fire', () => {
+    const s = blank()
+    Object.assign(s.heaps[1], { x: 5, y: 7 })
+    s.players[0].sections[0].weapons = [{ card: 'weapon-railroad-spike-driver', fired: false, disabledUntil: 0 }]
+    const gun = { kind: 'section', id: 'main', slot: 0 } as const
+    const column = (x: number) => attackArea(s, gun, false).filter(p => p.x === x).map(p => p.y)
+    expect(column(4)).toEqual([6, 7, 8, 9, 10, 11])
+    expect(column(5)).toEqual([9, 10, 11])
+    expect(column(2)).toEqual([])
+    s.players[0].energy = 2
+    expect(attackArea(s, gun, false)).toEqual([])
   })
 })
 
@@ -219,7 +348,7 @@ describe('events', () => {
     s.players[0].scrappers = [scrapper(1, { x: 5, y: 0 }, 'weapon-buzzsaw-arm')]
     const h = run(play(s, 'event-overclock'), pass,
       { type: 'attack', source: { kind: 'scrapper', bay: 1 }, melee: false, target: { kind: 'section', id: 'main' } })
-    expect(h.log.find(l => l.dice)!.dice).toHaveLength(4)
+    expect(h.log.find(l => l.dice)!.dice).toHaveLength(5)
     expect(h.players[0].extraDice).toBe(0)
   })
   it('disables a weapon this round and next', () => {

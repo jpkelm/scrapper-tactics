@@ -1,11 +1,11 @@
-import { BOARD, DIE_SIDES, EXPANSION, MAX_HAND, MELEE_DAMAGE, MOVE_COST, DIG_COST } from '../engine/constants'
-import { cardOf, getCard } from '../engine/cards'
-import { covers, deploySquares, distance, fits, flood, occupied, sectionRect, square, targetRect } from '../engine/board'
+import { BOARD, EXPANSION, MAX_HAND, MELEE_COST, MELEE_DAMAGE, DIG_COST } from '../engine/constants'
+import { averageDamage, cardOf, getCard } from '../engine/cards'
+import { covers, deploySquares, distance, fits, flood, moves, occupied, sectionRect, square, targetRect } from '../engine/board'
 import {
   MELEE, getMount, legalActions, mountRect, opponent, remaining, scrapperDurability, sectionSpec, targets, viewFor,
 } from '../engine/rules'
 import { income } from '../engine/setup'
-import type { Action, Effect, GameState, Pos, Rect, Scrapper, Target, Worker } from '../engine/types'
+import type { Action, Effect, GameState, Pos, Rect, Scrapper, Target, UnitRef, Worker } from '../engine/types'
 
 /** Actions scoring below this are not worth it; the computer passes instead. */
 const THRESHOLD = 10
@@ -25,19 +25,20 @@ export function chooseAction(state: GameState): Action {
   return best
 }
 
-const odds = new Map<number, number[]>()
+const odds = new Map<string, number[]>()
 /** Chance of each total when rolling n dice. */
-function totals(n: number): number[] {
-  if (!odds.has(n)) {
+function totals(n: number, sides: number): number[] {
+  const key = `${n}d${sides}`
+  if (!odds.has(key)) {
     let p = [1]
     for (let i = 0; i < n; i++) {
-      const q = new Array(p.length + DIE_SIDES).fill(0)
-      p.forEach((v, t) => { for (let d = 1; d <= DIE_SIDES; d++) q[t + d] += v / DIE_SIDES })
+      const q = new Array(p.length + sides).fill(0)
+      p.forEach((v, t) => { for (let d = 1; d <= sides; d++) q[t + d] += v / sides })
       p = q
     }
-    odds.set(n, p)
+    odds.set(key, p)
   }
-  return odds.get(n)!
+  return odds.get(key)!
 }
 
 function scorer(s: GameState, legal: Action[]): (a: Action) => number {
@@ -55,11 +56,11 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     chances.forEach((p, dmg) => { share += p * Math.min(dmg, left) / left; if (dmg >= left) kill += p })
     if (t.kind === 'worker') return kill * 3 - 6
     if (t.kind === 'section') {
-      const full = sectionSpec(t.id).durability
-      return t.id === 'main' ? (share * left / full) * 60 + kill * 1000 : share * 14 + kill * 8
+      // Every section has to fall, so damage counts the same anywhere; finishing one off is a bonus.
+      return share * left * 2 + kill * (foe.sections.length === 1 ? 1000 : 8)
     }
     const c = foe.scrappers.find(x => x.bay === t.bay)!
-    const worth = 14 + scrapperDurability(c) + (c.weapon ? cardOf(c.weapon.card, 'weapon').dice * 4 : 0)
+    const worth = 14 + scrapperDurability(c) + (c.weapon ? averageDamage(cardOf(c.weapon.card, 'weapon')) * 1.15 : 0)
     return share * worth * 0.6 + kill * worth * 0.6
   }
   const attackValue = (a: Extract<Action, { type: 'attack' }>) => {
@@ -69,12 +70,14 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
       return 30 + hitValue(a.target, chances) - 1
     }
     const w = cardOf(getMount(me, a.source)!.card, 'weapon')
-    return 30 + hitValue(a.target, totals(w.dice + me.extraDice)) - w.energyCost
+    return 30 + hitValue(a.target, totals(w.dice + me.extraDice, w.die)) - w.energyCost
   }
 
   /** Enemy scrappers close enough to my garage to worry about. */
   const threats = foe.scrappers.filter(c => c.pos && me.sections.some(x => distance(square(c.pos!, 2), sectionRect(meIndex, x.id)) <= 5))
 
+  /** Scrappers with no way through to their goal because units are standing in it. */
+  const stuck = new Map<number, (grid: Uint8Array) => boolean>()
   // Steps from each square to somewhere this scrapper can hit its goal.
   const fields = new Map<number, Int16Array>()
   const field = (c: Scrapper): Int16Array => {
@@ -83,17 +86,21 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     const weapon = c.weapon && cardOf(c.weapon.card, 'weapon')
     const reach = weapon && weapon.energyCost <= power ? weapon : MELEE
     const defending = threats.length > 0 && (!c.pos || distance(square(c.pos, 2), sectionRect(meIndex, 'main')) <= 6)
-    const goals: Rect[] = defending ? threats.map(t => square(t.pos!, 2)) : [sectionRect(foeIndex, 'main')]
+    const goals: Rect[] = defending ? threats.map(t => square(t.pos!, 2)) : foe.sections.map(x => sectionRect(foeIndex, x.id))
     const build = (grid: Uint8Array) => {
       const starts: Pos[] = []
       for (let y = 0; y < BOARD - 1; y++) for (let x = 0; x < BOARD - 1; x++)
-        if (fits(grid, x, y, 2) && goals.some(g => covers(reach, square({ x, y }, 2), g, heapGrid))) starts.push({ x, y })
+        if (fits(grid, x, y, 2) && goals.some(g => covers(reach, square({ x, y }, 2), g, grid))) starts.push({ x, y })
       return flood(grid, starts, 2)
     }
     // Go around units where there is a way, otherwise head up to whatever is in the way.
     f = build(occupied(s, { except: c.pos }))
     const from = c.pos ? [c.pos] : deploySquares(s, meIndex, 2)
-    if (from.every(p => f![p.y * BOARD + p.x] < 0)) f = build(heapGrid)
+    const open = (steps: Int16Array) => from.some(p => steps[p.y * BOARD + p.x] >= 0)
+    if (!open(f)) {
+      f = build(heapGrid)
+      stuck.set(c.bay, grid => open(build(grid)))
+    }
     fields.set(c.bay, f)
     return f
   }
@@ -115,6 +122,21 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     return f[p.y * BOARD + p.x]
   }
 
+  /** Whether moving this worker clears a way for one of my scrappers that it is blocking. */
+  const makesWay = (w: Worker, to: Pos) => {
+    const clear = (at: Pos, open: (grid: Uint8Array) => boolean) => {
+      const grid = heapGrid.slice()
+      grid[at.y * BOARD + at.x] = 1
+      return open(grid)
+    }
+    return me.scrappers.some(c => {
+      if (!c.pos) return false
+      field(c)
+      const open = stuck.get(c.bay)
+      return open && !clear(w.pos!, open) && clear(to, open)
+    })
+  }
+
   const effectKeep = (e: Effect) => {
     switch (e.type) {
       case 'gainScrap': return e.amount
@@ -125,8 +147,8 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
       default: return 4
     }
   }
-  /** Scrap matters less the more of it I have. */
-  const scrapWorth = me.scrap < 15 ? 1.6 : me.scrap < 35 ? 0.9 : 0.2
+  /** Scrap matters less the more of it I have. When broke, cards cannot be played without it. */
+  const scrapWorth = me.scrap < 8 ? 2.5 : me.scrap < 15 ? 1.6 : me.scrap < 35 ? 0.9 : 0.2
   /** Rough worth, in scrap, of having a card in hand. */
   const keep = (id: string): number => {
     const c = getCard(id)
@@ -135,7 +157,7 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
       case 'generator': return openSlots ? 7 + c.energy * 2 - c.cost : c.recycle
       case 'torso': return 5 + c.durability * 0.5
       case 'legs': return 5 + c.durability * 0.5 + (c.move - 1) * 3
-      case 'weapon': return 5 + c.dice * 1.5 + c.range * 0.3 - Math.max(0, c.energyCost - power) * 2
+      case 'weapon': return 5 + averageDamage(c) * 0.43 + c.range * 0.3 - Math.max(0, c.energyCost - power) * 2
       case 'event': return c.effects.reduce((n, e) => n + effectKeep(e), 0) - c.scrapCost
     }
   }
@@ -173,6 +195,27 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     }
   }
 
+  /** Too little energy to do much with a scrapper yet, so generators come first. */
+  const starved = power < 6 && openSlots > 0 && !threats.length
+  /** While starved and unable to afford a generator, the card to recycle towards one. Null if that would not be enough. */
+  const forGenerator = (() => {
+    if (!starved) return null
+    const generators = ['stock-generator', ...me.hand.filter(id => getCard(id).type === 'generator')].map(id => cardOf(id, 'generator'))
+    const wanted = generators.reduce((a, b) => (b.cost < a.cost ? b : a))
+    const spare = me.hand.filter(id => id !== wanted.id)
+    if (me.scrap >= wanted.cost || me.scrap + spare.reduce((n, id) => n + getCard(id).recycle, 0) < wanted.cost) return null
+    // Give up as little as possible.
+    return spare.reduce((a, b) => (keep(b) - getCard(b).recycle < keep(a) - getCard(a).recycle ? b : a))
+  })()
+
+  const costs = new Map<string, Map<number, number>>()
+  /** Energy it takes one of my units to get to a square. */
+  const moveCost = (u: UnitRef, to: Pos) => {
+    const key = u.kind === 'worker' ? `w${u.id}` : `s${u.bay}`
+    if (!costs.has(key)) costs.set(key, new Map(moves(s, meIndex, u).map(m => [m.to.y * BOARD + m.to.x, m.cost])))
+    return costs.get(key)!.get(to.y * BOARD + to.x)!
+  }
+
   /** Breaks ties towards the enemy, so neither side of the board plays differently. */
   const forward = (p: Pos) => (meIndex === 0 ? BOARD - p.y : p.y) * 0.001
 
@@ -188,13 +231,12 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
         const c = getCard(a.card)
         const surplus = count(c.type) > HAND_LIMIT[c.type]
           && me.hand.every(id => getCard(id).type !== c.type || keep(id) >= keep(a.card))
-        const useless = c.type === 'generator' && !openSlots && me.sections.length === 3
+        const useless = c.type === 'generator' && !openSlots && me.sections.length + me.lost.length === 3
         if (surplus || useless) return 200
+        if (a.card === forGenerator) return 44
         // A full hand stops digging, so make room by giving up the worst card.
         if (me.hand.length >= MAX_HAND && me.energy >= DIG_COST) return 40 - keep(a.card) * 0.1
-        // With nothing left to dig up, turn the hand into scrap for rebuilding, worst cards first.
-        const broke = s.heaps.every(h => !h.cards.length) && (me.scrap < 10 || !me.scrappers.length)
-        return broke ? 20 - keep(a.card) * 0.1 : -1
+        return -1
       }
       case 'generator': {
         const saving = power >= 8 && me.scrappers.length < 2 && me.scrap < 13
@@ -202,38 +244,46 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
         return saving ? 0 : 58 + 4 * g.energy - 3 * g.cost - 4 * power
       }
       case 'expand': {
-        const useful = !openSlots || me.scrappers.length >= 2
-        return useful && me.scrap >= EXPANSION.cost + 7 ? 34 : 0
+        const useful = me.scrappers.length >= 1
+        if (!openSlots) return 45
+        // Otherwise it is mostly extra protection, so scrappers come first.
+        return useful && me.scrap >= EXPANSION.cost + 5 ? 34 : 0
       }
       case 'build': {
         const t = cardOf(a.torso, 'torso'), l = cardOf(a.legs, 'legs')
-        return 42 + (t.durability + l.durability) * 1.5 + (l.move - 1) * 4 - (t.cost + l.cost) * 0.5 + (me.scrappers.length ? 0 : 6)
+        return (starved ? 20 : 42) + (t.durability + l.durability) * 1.5 + (l.move - 1) * 4 - (t.cost + l.cost) * 0.5 + (me.scrappers.length ? 0 : 6)
       }
       case 'attach': {
         const w = cardOf(a.card, 'weapon'), { to } = a
-        const value = w.dice * 3 + w.range - Math.max(0, w.energyCost - power) * 10
+        const value = averageDamage(w) * 0.85 + w.range - Math.max(0, w.energyCost - power) * 10
         if (to.kind === 'scrapper') return 48 + value + (me.scrappers.find(c => c.bay === to.bay)!.pos ? 2 : 0)
         const spare = me.scrappers.length > 0 && me.scrappers.every(c => c.weapon)
-        return to.id === 'main' && spare && (threats.length || me.scrap > 15) ? 26 + value * 0.5 : 0
+        return spare && (threats.length || me.scrap > 15) ? 26 + value * 0.5 : 0
       }
       case 'attack': return attackValue(a)
       case 'event': return cardOf(a.card, 'event').effects.reduce((n, e) => n + eventValue(e, a), 0)
       case 'dig': return (me.scrap > 40 && me.hand.length > 5 ? 20 : 41) - digs * 6
       case 'move': {
-        const { unit, to } = a
+        const { unit, to } = a, cost = moveCost(unit, to)
         if (unit.kind === 'worker') {
           const w = me.workers.find(x => x.id === unit.id)!
+          if (w.pos && cost === 1 && makesWay(w, to)) return 33 + forward(to)
           // Moving only pays if there is energy left to dig afterwards.
-          if (me.energy < MOVE_COST + DIG_COST || (w.pos && canDig(w, w.pos))) return 0
+          if (me.energy < cost + DIG_COST || (w.pos && canDig(w, w.pos))) return 0
           const d = toHeap(w, to), before = w.pos ? toHeap(w, w.pos) : Infinity
-          return d >= 0 && (d < before || before < 0) ? 42 - d * 2 - digs * 6 + forward(to) : 0
+          return d >= 0 && (d < before || before < 0) ? 42 - d * 2 - (cost - 1) * 2 - digs * 6 + forward(to) : 0
         }
+        // One stretch at a time: rushing a scrapper forward leaves no energy to fight with when it gets there.
+        if (cost > 1) return 0
         const c = me.scrappers.find(x => x.bay === unit.bay)!
         const f = field(c), d = f[to.y * BOARD + to.x]
         if (d < 0) return 0
-        if (!c.pos) return 36 - d * 0.2 + forward(to)
+        // Arriving with enough energy left to attack is worth a little more.
+        const weapon = c.weapon && cardOf(c.weapon.card, 'weapon')
+        const ready = d === 0 && !c.attacked && me.energy - cost >= (weapon && weapon.energyCost <= power ? weapon.energyCost : MELEE_COST) ? 3 : 0
+        if (!c.pos) return 36 - d * 0.2 + ready * 0.5 + forward(to)
         const before = f[c.pos.y * BOARD + c.pos.x]
-        return before > d ? 32 + (before - d) + forward(to) : 0
+        return before > d ? 32 + (before - d) + ready + forward(to) : 0
       }
     }
   }

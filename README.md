@@ -31,7 +31,7 @@ The 100 cards are in `data/cards.json`. The unlimited stock parts are in `data/s
 | `generator` | `cost`, `energy` |
 | `torso` | `cost`, `durability` |
 | `legs` | `cost`, `durability`, `move` |
-| `weapon` | `cost`, `energyCost`, `dice` (number of d6), `pattern`, `minRange`, `range` |
+| `weapon` | `cost`, `energyCost`, `dice` (how many to roll), `die` (sides on each: 4, 6, 10 or 12), `pattern`, `minRange`, `range` |
 | `event` | `scrapCost`, `energyCost`, `effects` |
 | `scrap` | none |
 

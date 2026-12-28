@@ -1,4 +1,4 @@
-import { BOARD, GARAGE_DEPTH, WORKER_MOVE } from './constants'
+import { BOARD, GARAGE_DEPTH, MOVE_COST, WORKER_MOVE } from './constants'
 import { cardOf } from './cards'
 import type { GameState, Pos, Rect, Scrapper, SectionId, Target, UnitRef, WeaponCard } from './types'
 
@@ -84,15 +84,37 @@ export function deploySquares(s: GameState, player: number, size: number): Pos[]
 
 export const scrapperMove = (c: Scrapper) => cardOf(c.legs, 'legs').move
 
-export function moveDestinations(s: GameState, player: number, u: UnitRef): Pos[] {
+/** Squares a unit covers for each payment of MOVE_COST. */
+function stride(s: GameState, player: number, u: UnitRef): number {
   const p = s.players[player]
-  const size = unitSize(u)
-  const pos = unitPos(s, player, u)
-  const base = u.kind === 'worker' ? WORKER_MOVE : scrapperMove(p.scrappers.find(c => c.bay === u.bay)!)
-  const dist = flood(occupied(s, { except: pos }), pos ? [pos] : deploySquares(s, player, size), size, base + p.extraMove)
-  const out: Pos[] = []
-  dist.forEach((d, i) => { if (d > 0 || (d === 0 && !pos)) out.push({ x: i % BOARD, y: Math.floor(i / BOARD) }) })
+  return (u.kind === 'worker' ? WORKER_MOVE : scrapperMove(p.scrappers.find(c => c.bay === u.bay)!)) + p.extraMove
+}
+/** Steps to every square from where a unit is, or from the squares it can be deployed to. */
+function steps(s: GameState, player: number, u: UnitRef, max?: number): Int16Array {
+  const pos = unitPos(s, player, u), size = unitSize(u)
+  return flood(occupied(s, { except: pos }), pos ? [pos] : deploySquares(s, player, size), size, max)
+}
+
+/** Everywhere a unit can go in one move with the energy its player has, and what each would cost. */
+export function moves(s: GameState, player: number, u: UnitRef): { to: Pos; cost: number }[] {
+  const each = stride(s, player, u), pays = Math.floor(s.players[player].energy / MOVE_COST)
+  if (!pays) return []
+  const deployed = unitPos(s, player, u) !== null, out: { to: Pos; cost: number }[] = []
+  steps(s, player, u, each * pays).forEach((d, i) => {
+    if (d > 0 || (d === 0 && !deployed)) out.push({ to: { x: i % BOARD, y: Math.floor(i / BOARD) }, cost: Math.max(1, Math.ceil(d / each)) * MOVE_COST })
+  })
   return out
+}
+
+/** The squares a unit passes through on its way to `to`, both ends included. */
+export function movePath(s: GameState, player: number, u: UnitRef, to: Pos): Pos[] {
+  const dist = steps(s, player, u), path = [to]
+  for (let d = dist[to.y * BOARD + to.x]; d > 0; d--) {
+    const { x, y } = path[0]
+    path.unshift([[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+      .find(p => p.x >= 0 && p.y >= 0 && p.x < BOARD && p.y < BOARD && dist[p.y * BOARD + p.x] === d - 1)!)
+  }
+  return path
 }
 
 /** Whether a weapon's firing area, from one area, covers another. `grid` holds what blocks line weapons. */

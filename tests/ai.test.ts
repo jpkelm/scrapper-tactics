@@ -29,3 +29,15 @@ it('takes a winning hit', () => {
   s.players[1].sections[0].damage = MAIN.durability - 2
   expect(applyAction(s, chooseAction(s)).winner).toBe(0)
 })
+
+it('saves up to arm a scrapper instead of building more unarmed ones', () => {
+  let s = blank()
+  const me = s.players[0]
+  me.sections[0].generators = ['stock-generator', 'stock-generator', 'stock-generator', 'stock-generator']
+  me.scrappers = [scrapper(1, null)]
+  // Enough for a stock scrapper, but not for the weapon until the generator is recycled.
+  me.scrap = 8
+  me.hand = ['weapon-sun-lamp-laser', 'generator-moped-alternator']
+  for (let i = 0; i < 20 && !s.players[0].scrappers[0].weapon; i++) s = applyAction(s, s.current === 0 ? chooseAction(s) : { type: 'pass' })
+  expect(s.players[0].scrappers.map(c => c.weapon?.card)).toEqual(['weapon-sun-lamp-laser'])
+})

@@ -5,7 +5,7 @@ import {
   MELEE, getMount, legalActions, mountRect, opponent, remaining, scrapperDurability, sectionSpec, targets, viewFor,
 } from '../engine/rules'
 import { income } from '../engine/setup'
-import type { Action, Effect, GameState, Pos, Rect, Scrapper, Target, UnitRef, Worker } from '../engine/types'
+import type { Action, Effect, GameState, Pos, Rect, Scrapper, Target, UnitRef, WeaponCard, Worker } from '../engine/types'
 
 /** Actions scoring below this are not worth it; the computer passes instead. */
 const THRESHOLD = 10
@@ -208,6 +208,18 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     return spare.reduce((a, b) => (keep(b) - getCard(b).recycle < keep(a) - getCard(a).recycle ? b : a))
   })()
 
+  /** The best weapon in hand that an unarmed scrapper of mine could have, if recycling other cards would pay for it. */
+  const wanted = (() => {
+    if (starved || !me.scrappers.some(c => !c.weapon)) return null
+    const value = (w: WeaponCard) => averageDamage(w) * 0.85 + w.range
+    return me.hand.filter(id => getCard(id).type === 'weapon').map(id => cardOf(id, 'weapon'))
+      .filter(w => w.energyCost <= power && me.scrap + me.hand.reduce((n, id) => n + (id === w.id ? 0 : getCard(id).recycle), 0) >= w.cost)
+      .reduce<WeaponCard | null>((a, b) => (a && value(a) >= value(b) ? a : b), null)
+  })()
+  /** While that weapon costs too much, the card to recycle towards it. */
+  const forWeapon = wanted && me.scrap < wanted.cost
+    ? me.hand.filter(id => id !== wanted.id).reduce((a, b) => (keep(b) - getCard(b).recycle < keep(a) - getCard(a).recycle ? b : a)) : null
+
   const costs = new Map<string, Map<number, number>>()
   /** Energy it takes one of my units to get to a square. */
   const moveCost = (u: UnitRef, to: Pos) => {
@@ -233,7 +245,8 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
           && me.hand.every(id => getCard(id).type !== c.type || keep(id) >= keep(a.card))
         const useless = c.type === 'generator' && !openSlots && me.sections.length + me.lost.length === 3
         if (surplus || useless) return 200
-        if (a.card === forGenerator) return 44
+        if (a.card === forGenerator || a.card === forWeapon) return 44
+        if (a.card === wanted?.id) return -1
         // A full hand stops digging, so make room by giving up the worst card.
         if (me.hand.length >= MAX_HAND && me.energy >= DIG_COST) return 40 - keep(a.card) * 0.1
         return -1
@@ -241,15 +254,19 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
       case 'generator': {
         const saving = power >= 8 && me.scrappers.length < 2 && me.scrap < 13
         const g = cardOf(a.card, 'generator')
-        return saving ? 0 : 58 + 4 * g.energy - 3 * g.cost - 4 * power
+        if (wanted) return 0
+        return saving ? 0 : 58 + 4 * g.energy - 3 * g.cost - 2.5 * power
       }
       case 'expand': {
         const useful = me.scrappers.length >= 1
+        if (wanted) return 0
         if (!openSlots) return 45
         // Otherwise it is mostly extra protection, so scrappers come first.
         return useful && me.scrap >= EXPANSION.cost + 5 ? 34 : 0
       }
       case 'build': {
+        // Arm the scrappers I have before paying for more.
+        if (wanted) return 0
         const t = cardOf(a.torso, 'torso'), l = cardOf(a.legs, 'legs')
         return (starved ? 20 : 42) + (t.durability + l.durability) * 1.5 + (l.move - 1) * 4 - (t.cost + l.cost) * 0.5 + (me.scrappers.length ? 0 : 6)
       }

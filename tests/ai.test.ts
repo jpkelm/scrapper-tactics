@@ -41,3 +41,11 @@ it('saves up to arm a scrapper instead of building more unarmed ones', () => {
   for (let i = 0; i < 20 && !s.players[0].scrappers[0].weapon; i++) s = applyAction(s, s.current === 0 ? chooseAction(s) : { type: 'pass' })
   expect(s.players[0].scrappers.map(c => c.weapon?.card)).toEqual(['weapon-sun-lamp-laser'])
 })
+
+it('sends out another worker instead of moving one that is parked at a heap', () => {
+  const s = blank()
+  s.players[0].scrap = 0
+  Object.assign(s.players[0].workers[0], { pos: { x: 2, y: 8 }, dug: [2] })
+  const a = chooseAction(s)
+  expect(a.type === 'move' && a.unit.kind === 'worker' && a.unit.id !== 0).toBe(true)
+})

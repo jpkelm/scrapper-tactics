@@ -110,6 +110,9 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
   /** Whether a worker standing here would have a heap worth digging in that it has not dug in this round. */
   const canDig = (w: Worker, p: Pos) => s.heaps.some((h, i) =>
     h.cards.length >= minCards && !w.dug.includes(i) && distance(square(p, 1), square(h, 2)) === 1)
+  /** Whether a worker is parked at this heap, where it can dig again every round. */
+  const at = (w: Worker, h: Pos) => !!w.pos && distance(square(w.pos, 1), square(h, 2)) === 1
+  const parked = (w: Worker) => s.heaps.some(h => h.cards.length >= minCards && at(w, h))
   const heapFields = new Map<number, Int16Array>()
   /** Steps from a square to the nearest place this worker can dig. */
   const toHeap = (w: Worker, p: Pos) => {
@@ -117,7 +120,10 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
     if (!f) {
       const starts: Pos[] = []
       for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++) if (fits(heapGrid, x, y, 1) && canDig(w, { x, y })) starts.push({ x, y })
-      heapFields.set(w.id, f = flood(heapGrid, starts, 1))
+      // Spread out: head for a heap that none of my other workers is at, if there is one.
+      const free = s.heaps.filter(h => h.cards.length >= minCards && !me.workers.some(o => o !== w && at(o, h)))
+      const apart = starts.filter(q => free.some(h => distance(square(q, 1), square(h, 2)) === 1))
+      heapFields.set(w.id, f = flood(heapGrid, apart.length ? apart : starts, 1))
     }
     return f[p.y * BOARD + p.x]
   }
@@ -288,7 +294,8 @@ function scorer(s: GameState, legal: Action[]): (a: Action) => number {
           // Moving only pays if there is energy left to dig afterwards.
           if (me.energy < cost + DIG_COST || (w.pos && canDig(w, w.pos))) return 0
           const d = toHeap(w, to), before = w.pos ? toHeap(w, w.pos) : Infinity
-          return d >= 0 && (d < before || before < 0) ? 42 - d * 2 - (cost - 1) * 2 - digs * 6 + forward(to) : 0
+          // A parked worker can dig again next round without moving, so sending another one out is often better.
+          return d >= 0 && (d < before || before < 0) ? 42 - d * 2 - (cost - 1) * 2 - digs * 6 - (parked(w) ? 8 : 0) + forward(to) : 0
         }
         // One stretch at a time: rushing a scrapper forward leaves no energy to fight with when it gets there.
         if (cost > 1) return 0
